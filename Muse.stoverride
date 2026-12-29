@@ -1,0 +1,180 @@
+name: 'Muse 全家桶'
+desc: 'Meta 全家桶规则集：Facebook、Instagram、Messenger、WhatsApp、Threads、Meta AI、Muse、Oculus / Meta Quest、Workplace、开发者与广告平台的流量走代理。导入后在覆写参数 policy 处填你自己的代理策略组名（默认 手动选择）。由 Loon 插件转换，原作者 Muse（xxzhil/loon）。'
+author: 'Muse（Stash 转换）'
+homepage: 'https://github.com/xxzhil/loon'
+icon: 'https://sub.vyxh.top/meta-icon.png'
+category: '分流规则'
+date: '2026-12-29'
+version: '1.0.0'
+
+arguments-version: 1
+arguments:
+  policy:
+    type: input
+    title: '代理策略组'
+    description: '126 条规则走的策略组名，须与主配置 proxy-groups 里一字不差。'
+    default: '手动选择'
+
+rules:
+  # ---------------- 一、Facebook 主站与短链 ----------------
+  # 核心产品：Facebook 网页 / App / 短链 / 附件 / 支付 / 直播 / 游戏
+  - 'DOMAIN-SUFFIX,facebook.com,${args.policy}'
+  - 'DOMAIN-SUFFIX,facebook.net,${args.policy}'
+  - 'DOMAIN-SUFFIX,facebook.org,${args.policy}'
+  - 'DOMAIN-SUFFIX,fb.com,${args.policy}'
+  - 'DOMAIN-SUFFIX,fb.me,${args.policy}'
+  - 'DOMAIN-SUFFIX,fb.watch,${args.policy}'
+  - 'DOMAIN-SUFFIX,fb.gg,${args.policy}'
+  - 'DOMAIN-SUFFIX,fburl.com,${args.policy}'
+  - 'DOMAIN-SUFFIX,fbsbx.com,${args.policy}'
+  - 'DOMAIN-SUFFIX,fbsbx.net,${args.policy}'
+  - 'DOMAIN-SUFFIX,thefacebook.com,${args.policy}'
+  - 'DOMAIN-SUFFIX,facebookbrand.com,${args.policy}'
+  - 'DOMAIN-SUFFIX,facebookmail.com,${args.policy}'
+  - 'DOMAIN-SUFFIX,fbworkmail.com,${args.policy}'
+  - 'DOMAIN-SUFFIX,facebookpay.com,${args.policy}'
+  - 'DOMAIN-SUFFIX,facebookportal.com,${args.policy}'
+  - 'DOMAIN-SUFFIX,facebooklive.com,${args.policy}'
+  - 'DOMAIN-SUFFIX,facebookgames.com,${args.policy}'
+  - 'DOMAIN-SUFFIX,freebasics.com,${args.policy}'
+  - 'DOMAIN-SUFFIX,internet.org,${args.policy}'
+  # ---------------- 二、Instagram ----------------
+  # 核心产品：Instagram 网页 / App / 图片视频 CDN / 短链
+  - 'DOMAIN-SUFFIX,instagram.com,${args.policy}'
+  - 'DOMAIN-SUFFIX,cdninstagram.com,${args.policy}'
+  - 'DOMAIN-SUFFIX,instagram.net,${args.policy}'
+  - 'DOMAIN-SUFFIX,cdninstagram.net,${args.policy}'
+  - 'DOMAIN-SUFFIX,ig.me,${args.policy}'
+  - 'DOMAIN-SUFFIX,igcdn.com,${args.policy}'
+  - 'DOMAIN-SUFFIX,igtv.com,${args.policy}'
+  - 'DOMAIN-SUFFIX,instagram-brand.com,${args.policy}'
+  - 'DOMAIN-SUFFIX,instagram-press.com,${args.policy}'
+  - 'DOMAIN-SUFFIX,instagram-engineering.com,${args.policy}'
+  # ---------------- 三、Messenger ----------------
+  # 核心产品：Messenger 网页 / App / 短链 / 开发者文档
+  - 'DOMAIN-SUFFIX,messenger.com,${args.policy}'
+  - 'DOMAIN-SUFFIX,fbmessenger.com,${args.policy}'
+  - 'DOMAIN-SUFFIX,m.me,${args.policy}'
+  - 'DOMAIN-SUFFIX,messengerdevelopers.com,${args.policy}'
+  # ---------------- 四、WhatsApp ----------------
+  # 核心产品：WhatsApp 网页版 / App / 媒体与消息服务器 / 短链
+  - 'DOMAIN-SUFFIX,whatsapp.com,${args.policy}'
+  - 'DOMAIN-SUFFIX,whatsapp.net,${args.policy}'
+  - 'DOMAIN-SUFFIX,whatsapp.biz,${args.policy}'
+  - 'DOMAIN-SUFFIX,wa.me,${args.policy}'
+  - 'DOMAIN-SUFFIX,whatsapp.org,${args.policy}'
+  - 'DOMAIN-SUFFIX,whatsapp.tv,${args.policy}'
+  - 'DOMAIN-SUFFIX,whatsapp.info,${args.policy}'
+  - 'DOMAIN-SUFFIX,whatsapp.cc,${args.policy}'
+  - 'DOMAIN-SUFFIX,whatsappbrand.com,${args.policy}'
+  # ---------------- 五、Threads ----------------
+  # 核心产品：Threads 网页 / App
+  - 'DOMAIN-SUFFIX,threads.net,${args.policy}'
+  - 'DOMAIN-SUFFIX,threads.com,${args.policy}'
+  - 'DOMAIN-SUFFIX,facebookthreads.net,${args.policy}'
+  # ---------------- 六、Meta AI / Muse / Llama ----------------
+  # 核心产品：Meta AI、Muse（meta.ai 旗下 AI 助手）、Llama 模型、
+  # Meta 公司官网及 AI 内容分发域名
+  - 'DOMAIN-SUFFIX,meta.com,${args.policy}'
+  - 'DOMAIN-SUFFIX,meta.ai,${args.policy}'
+  - 'DOMAIN-SUFFIX,metaaivm.com,${args.policy}'
+  - 'DOMAIN-SUFFIX,muse.ai,${args.policy}'
+  - 'DOMAIN-SUFFIX,llama.com,${args.policy}'
+  - 'DOMAIN-SUFFIX,metaaiusercontent.com,${args.policy}'
+  - 'DOMAIN-SUFFIX,atmeta.com,${args.policy}'
+  # ---------------- 七、Oculus / Meta Quest ----------------
+  # 核心产品：Oculus / Meta Quest 商店、VR 内容分发、开发者与企业版
+  - 'DOMAIN-SUFFIX,oculus.com,${args.policy}'
+  - 'DOMAIN-SUFFIX,oculuscdn.com,${args.policy}'
+  - 'DOMAIN-SUFFIX,ocul.us,${args.policy}'
+  - 'DOMAIN-SUFFIX,oculusvr.com,${args.policy}'
+  - 'DOMAIN-SUFFIX,oculusrift.com,${args.policy}'
+  - 'DOMAIN-SUFFIX,oculusconnect.com,${args.policy}'
+  - 'DOMAIN-SUFFIX,oculusforbusiness.com,${args.policy}'
+  - 'DOMAIN-SUFFIX,buyoculus.com,${args.policy}'
+  - 'DOMAIN-SUFFIX,binoculus.com,${args.policy}'
+  - 'DOMAIN-SUFFIX,oculus3d.com,${args.policy}'
+  - 'DOMAIN-SUFFIX,oculusblog.com,${args.policy}'
+  # ---------------- 八、Workplace ----------------
+  # 核心产品：Workplace 企业协同办公（注：Meta 已宣布 Workplace
+  # 将逐步关停，域名仍保留以防存量账号访问）
+  - 'DOMAIN-SUFFIX,workplace.com,${args.policy}'
+  - 'DOMAIN-SUFFIX,facebookwork.com,${args.policy}'
+  - 'DOMAIN-SUFFIX,workplaceusecases.com,${args.policy}'
+  # ---------------- 九、开发者 / 广告 / 支付 ----------------
+  # 开发者平台、广告投放、数据分析、开放图谱协议、登录 Kit
+  # 注：graph.facebook.com、business.facebook.com 等子域名已被
+  # 上方 facebook.com 的 DOMAIN-SUFFIX 覆盖，不再单列。
+  - 'DOMAIN,developers.facebook.com,${args.policy}'
+  - 'DOMAIN-SUFFIX,facebookdevelopers.com,${args.policy}'
+  - 'DOMAIN-SUFFIX,facebookads.com,${args.policy}'
+  - 'DOMAIN-SUFFIX,facebookmarketingpartners.com,${args.policy}'
+  - 'DOMAIN-SUFFIX,facebookblueprint.net,${args.policy}'
+  - 'DOMAIN-SUFFIX,accountkit.com,${args.policy}'
+  - 'DOMAIN-SUFFIX,crowdtangle.com,${args.policy}'
+  - 'DOMAIN-SUFFIX,fbthirdpartypixel.net,${args.policy}'
+  - 'DOMAIN-SUFFIX,fbthirdpartypixel.com,${args.policy}'
+  - 'DOMAIN-SUFFIX,opengraphprotocol.com,${args.policy}'
+  - 'DOMAIN-SUFFIX,opengraphprotocol.org,${args.policy}'
+  - 'DOMAIN-SUFFIX,ogp.me,${args.policy}'
+  - 'DOMAIN-SUFFIX,facebookconnect.com,${args.policy}'
+  # ---------------- 十、CDN 与基础设施 ----------------
+  # 图片视频 CDN、Akamai 加速节点、内部 API 与消息路由基础设施
+  - 'DOMAIN-SUFFIX,fbcdn.net,${args.policy}'
+  - 'DOMAIN-SUFFIX,fbcdn.com,${args.policy}'
+  - 'DOMAIN,fbcdn-a.akamaihd.net,${args.policy}'
+  - 'DOMAIN-SUFFIX,fna.fbcdn.net,${args.policy}'
+  - 'DOMAIN-SUFFIX,tfbnw.net,${args.policy}'
+  - 'DOMAIN-SUFFIX,internalfb.com,${args.policy}'
+  - 'DOMAIN-SUFFIX,mcrouter.net,${args.policy}'
+  # ---------------- 十一、Meta 开源技术 ----------------
+  # Meta 开源项目官网：React、RocksDB、HHVM / Hack、Flow、
+  # Draft.js、fastText、PyTorch 生态（Bot Torch）等
+  - 'DOMAIN-SUFFIX,reactjs.org,${args.policy}'
+  - 'DOMAIN-SUFFIX,reactjs.com,${args.policy}'
+  - 'DOMAIN-SUFFIX,react.com,${args.policy}'
+  - 'DOMAIN-SUFFIX,rocksdb.org,${args.policy}'
+  - 'DOMAIN-SUFFIX,hhvm.com,${args.policy}'
+  - 'DOMAIN-SUFFIX,hacklang.org,${args.policy}'
+  - 'DOMAIN-SUFFIX,flowtype.org,${args.policy}'
+  - 'DOMAIN-SUFFIX,draftjs.org,${args.policy}'
+  - 'DOMAIN-SUFFIX,fasttext.cc,${args.policy}'
+  - 'DOMAIN-SUFFIX,botorch.org,${args.policy}'
+  - 'DOMAIN-SUFFIX,buckbuild.com,${args.policy}'
+  - 'DOMAIN-SUFFIX,recoiljs.org,${args.policy}'
+  # ---------------- 十二、关键词兜底（放最后） ----------------
+  # 命中 Meta 未来新增域名及各区域变体（如 facebook.com.ar、
+  # instagram.com.br）；匹配范围较宽，如遇误伤可整组删除。
+  - 'DOMAIN-KEYWORD,facebook,${args.policy}'
+  - 'DOMAIN-KEYWORD,instagram,${args.policy}'
+  - 'DOMAIN-KEYWORD,whatsapp,${args.policy}'
+  - 'DOMAIN-KEYWORD,oculus,${args.policy}'
+  # ---------------- 十三、IP 段补充（AS32934 主干聚合段） ----------------
+  # 来源：AS32934 公开 BGP 数据（whois.ipinsight.io/AS32934；
+  # anbolink.com 2026-11-02 快照；cloud-ip-ranges.com/providers/meta）。
+  # AS32934 共公告 200 余个 IPv4 前缀、300 余个 IPv6 前缀，此处仅收
+  # 主要聚合段；完整清单见上述来源。IP 段变化频繁，仅作补充兜底，
+  # 以域名规则为主；不需要时可整组删除。
+  - 'IP-CIDR,31.13.24.0/21,${args.policy},no-resolve'
+  - 'IP-CIDR,31.13.64.0/18,${args.policy},no-resolve'
+  - 'IP-CIDR,31.13.96.0/19,${args.policy},no-resolve'
+  - 'IP-CIDR,45.64.40.0/22,${args.policy},no-resolve'
+  - 'IP-CIDR,57.144.0.0/14,${args.policy},no-resolve'
+  - 'IP-CIDR,66.220.144.0/20,${args.policy},no-resolve'
+  - 'IP-CIDR,69.63.176.0/20,${args.policy},no-resolve'
+  - 'IP-CIDR,69.171.224.0/19,${args.policy},no-resolve'
+  - 'IP-CIDR,102.132.96.0/21,${args.policy},no-resolve'
+  - 'IP-CIDR,103.4.96.0/22,${args.policy},no-resolve'
+  - 'IP-CIDR,129.134.0.0/17,${args.policy},no-resolve'
+  - 'IP-CIDR,157.240.0.0/17,${args.policy},no-resolve'
+  - 'IP-CIDR,157.240.192.0/18,${args.policy},no-resolve'
+  - 'IP-CIDR,163.70.128.0/17,${args.policy},no-resolve'
+  - 'IP-CIDR,173.252.64.0/18,${args.policy},no-resolve'
+  - 'IP-CIDR,173.252.96.0/19,${args.policy},no-resolve'
+  - 'IP-CIDR,179.60.192.0/22,${args.policy},no-resolve'
+  - 'IP-CIDR,204.15.20.0/22,${args.policy},no-resolve'
+  - 'IP-CIDR,74.119.76.0/22,${args.policy},no-resolve'
+  - 'IP-CIDR,185.89.216.0/23,${args.policy},no-resolve'
+  - 'IP-CIDR,185.89.218.0/23,${args.policy},no-resolve'
+  - 'IP-CIDR6,2a03:2880::/32,${args.policy},no-resolve'
+  - 'IP-CIDR6,2620:0:1c00::/40,${args.policy},no-resolve'
