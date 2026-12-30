@@ -1,0 +1,27 @@
+#!name=PingMe&WeTalk
+#!desc=PingMe跟WeTalk每日签到，支持多账号。多账号使用方法：打开获取token开关登录不同的账号，点击我的页面。⚠️不要从app里面直接退出登录，卸载app重新安装，登录另一个需要签到的账号，以此类推。policy 参数请改为包含所有节点的 round-robin 策略组名（原 Loon 版 PROXY 分流）。需开启 MitM 并安装信任 CA、开启脚本功能。
+#!author=怎么肥事[luckyday]（Surge 转换版）
+#!icon=https://raw.githubusercontent.com/axhani/icon/refs/heads/main/pingme&wetalk.png
+#!arguments=pm_task:true,wt_task:true,pm_token:true,wt_token:true,pm_cron_am:0 8 * * *,pm_cron_pm:0 20 * * *,wt_cron_am:30 8 * * *,wt_cron_pm:30 20 * * *,policy:DIRECT
+#!arguments-desc=pm_task=PingMe任务开关，wt_task=WeTalk任务开关，pm_token=PM token抓取开关，wt_token=WT token抓取开关（true/false）；pm_cron_am/pm_cron_pm=PingMe定时（原 0 8,20 * * * 拆分），wt_cron_am/wt_cron_pm=WeTalk定时（原 30 8,20 * * * 拆分）；policy=api.pingmeapp.net 分流策略组名
+
+# 由 Loon 插件转换（2026-12-30）
+# 来源：https://axhani.pages.dev/refs/heads/main/Loon/Plugin/PingMe.plugin
+# 脚本：PingMe.js / WeTalk.js 为上游脚本的 Surge 适配版（同仓库），
+#       垫片处理模块开关（$argument）与 $httpClient timeout 毫秒→秒换算，其余逻辑与上游一致。
+# 取舍：Surge 模块参数以逗号分隔，cron 的 "8,20" 无法作为单个参数默认值，故拆为早晚两条；
+#       Loon 的 PROXY 分流在 Surge 无对应内置策略，改为 policy 参数（默认 DIRECT，请改策略组名）。
+
+[Rule]
+DOMAIN,api.pingmeapp.net,{{{policy}}}
+
+[Script]
+PingMe签到任务(早) = type=cron,cronexp="{{{pm_cron_am}}}",script-path=https://raw.githubusercontent.com/xietudou/Loon/main/PingMe.js,timeout=600,argument="enable={{{pm_task}}}"
+PingMe签到任务(晚) = type=cron,cronexp="{{{pm_cron_pm}}}",script-path=https://raw.githubusercontent.com/xietudou/Loon/main/PingMe.js,timeout=600,argument="enable={{{pm_task}}}"
+WeTalk签到任务(早) = type=cron,cronexp="{{{wt_cron_am}}}",script-path=https://raw.githubusercontent.com/xietudou/Loon/main/WeTalk.js,timeout=600,argument="enable={{{wt_task}}}"
+WeTalk签到任务(晚) = type=cron,cronexp="{{{wt_cron_pm}}}",script-path=https://raw.githubusercontent.com/xietudou/Loon/main/WeTalk.js,timeout=600,argument="enable={{{wt_task}}}"
+PingMe获取token = type=http-request,pattern=^https:\/\/api\.pingmeapp\.net\/app\/queryBalanceAndBonus,script-path=https://raw.githubusercontent.com/xietudou/Loon/main/PingMe.js,timeout=300,requires-body=true,argument="enable={{{pm_token}}}"
+WeTalk获取token = type=http-request,pattern=^https:\/\/api\.wetalkapp\.com\/app\/queryBalanceAndBonus,script-path=https://raw.githubusercontent.com/xietudou/Loon/main/WeTalk.js,timeout=300,requires-body=true,argument="enable={{{wt_token}}}"
+
+[MITM]
+hostname = %APPEND% api.pingmeapp.net, api.wetalkapp.com
