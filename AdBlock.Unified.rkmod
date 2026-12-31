@@ -1,0 +1,1062 @@
+# 广告拦截整合版 AdBlock.Unified（Reka 原生模块 .rkmod）
+# 来源: your98k/Rule-Hub Stash/AdBlock.Unified.stoverride v1.0.0
+# 上游 commit: e38449db697fd8bd3e1aa9ad3d4bbb4a1aee0791 (2026-12-04)，上游文件 sha256: ed96c6af72028ec0f784a356c6f842b1842f293b533ed50e84ba255530d95877
+# 转换说明: 362 条规则全保留（顺序/分组/白名单不变）；5 个策略参数保留为 select 参数（参数名下划线改连字符），
+#   规则策略位用 $arg.<参数名> 引用（Reka 文档支持，导入报告实测 supported）；第 1-6 组 240 条保留 pre-matching，
+#   第 7 组关键词/组合规则按上游设计正常阶段匹配让白名单优先；Stash 专属 no-track（116 条）Reka 无对应语义，已移除；零 MITM、零脚本。
+# 导入: Reka 工具 › 模块 › + › 从 URL 添加，粘贴本文件 raw 链接；或打开 reka://install-module?url=<raw链接>。
+# 与 startingad/ultramax、AWAvenue 等去广告模块重叠，误杀时先关本模块排查；与 SplashAdGuard 互补可同开。
+schema-version: 1
+kind: module
+
+meta:
+  id: your98k.adblock-unified
+  name:
+    zh-Hans: 广告拦截整合版
+    en: AdBlock.Unified
+  description: 合并 AdFilter 与 AdSDKShield，去掉重复域名后按五档策略统一拦截，纯网络层、零 MitM。由 your98k Stash 覆写转换（Reka 转换：xietudou）
+  version: 1.0.0
+  author: your98k
+  homepage: https://github.com/your98k/Rule-Hub
+  icon: https://raw.githubusercontent.com/your98k/Rule-Hub/main/assets/icons/AdBlock.png
+  category: adblock
+  tags: [adblock, privacy]
+  platforms: [ios, macos]
+
+arguments:
+  ad-policy:
+    type: select
+    default: reject-drop
+    label: "广告与国内广告联盟"
+    description: "全球 DSP 竞价、开屏投放，以及穿山甲、优量汇、百青藤、快手、TopOn 等国内联盟与聚合 SDK 的处理方式。仅提供拒绝类取值，因此可启用 pre-matching 建连前拦截。"
+    options:
+      - value: reject-drop
+        label: "静默丢弃（推荐）"
+      - value: reject
+        label: "立即拒绝"
+  global-policy:
+    type: select
+    default: reject-drop
+    label: "海外广告联盟与归因 SDK"
+    description: "AdMob、AppLovin、Unity Ads、Vungle、ironSource、Mintegral 等海外变现与归因域名的处理方式；需要看激励视频领奖励时设为直连。"
+    options:
+      - value: reject-drop
+        label: "静默丢弃（推荐）"
+      - value: reject
+        label: "立即拒绝"
+      - value: direct
+        label: "直连放行"
+  telemetry-policy:
+    type: select
+    default: reject-drop
+    label: "埋点遥测与归因追踪"
+    description: "友盟统计、Adjust、AppsFlyer、Firebase、神策、GrowingIO、TalkingData 等统计与归因域名；若遇应用功能异常或推送不达可切为直连。"
+    options:
+      - value: reject-drop
+        label: "静默丢弃（推荐）"
+      - value: reject
+        label: "立即拒绝"
+      - value: direct
+        label: "直连放行"
+  push-policy:
+    type: select
+    default: direct
+    label: "推送、崩溃与安装统计 SDK"
+    description: "极光、个推、Bugly、OpenInstall 等推送与崩溃统计域名的处理方式；短信验证与推送注册接口始终直连，默认直连以免漏接通知。"
+    options:
+      - value: direct
+        label: "直连放行（推荐）"
+      - value: reject-drop
+        label: "静默丢弃"
+      - value: reject
+        label: "立即拒绝"
+  media-policy:
+    type: select
+    default: reject
+    label: "第三方弹窗与广告素材 CDN"
+    description: "第三方聚合弹窗与广告图片分发域名的处理方式；若误伤正常业务图床可设为直连。"
+    options:
+      - value: reject
+        label: "立即拒绝（推荐）"
+      - value: reject-drop
+        label: "静默丢弃"
+      - value: direct
+        label: "直连放行"
+
+rules:
+  # ── 0. 保护性白名单（必须前置于拦截规则，否则会被误伤） ──
+  - match: "AND,((DOMAIN-KEYWORD,tnc),(OR,((DOMAIN-SUFFIX,bytedance.com),(DOMAIN-SUFFIX,capcutapi.com),(DOMAIN-SUFFIX,isnssdk.com),(DOMAIN-SUFFIX,sgsnssdk.com),(DOMAIN-SUFFIX,snssdk.com),(DOMAIN-SUFFIX,toutiaoapi.com),(DOMAIN-SUFFIX,zijieapi.com))))"
+    policy: direct
+  - match: "DOMAIN,code.sms.mob.com"
+    policy: direct
+  - match: "DOMAIN,init.sms.mob.com"
+    policy: direct
+  - match: "DOMAIN,sdk.verification.jiguang.cn"
+    policy: direct
+  - match: "DOMAIN,sdkapi.sms.mob.com"
+    policy: direct
+  - match: "DOMAIN,smartop-sdkapi.jiguang.cn"
+    policy: direct
+  # ── 1. 全球程序化广告与 DSP 竞价 ──
+  - match: "DOMAIN-SUFFIX,doubleclick.net"
+    policy: $arg.ad-policy
+    pre-matching: true
+  - match: "DOMAIN-SUFFIX,doubleclick-cn.net"
+    policy: $arg.ad-policy
+    pre-matching: true
+  - match: "DOMAIN-SUFFIX,googlesyndication.com"
+    policy: $arg.ad-policy
+    pre-matching: true
+  - match: "DOMAIN-SUFFIX,googlesyndication-cn.com"
+    policy: $arg.ad-policy
+    pre-matching: true
+  - match: "DOMAIN-SUFFIX,googleadservices.com"
+    policy: $arg.ad-policy
+    pre-matching: true
+  - match: "DOMAIN-SUFFIX,adnxs.com"
+    policy: $arg.ad-policy
+    pre-matching: true
+  - match: "DOMAIN-SUFFIX,adnxs-simple.com"
+    policy: $arg.ad-policy
+    pre-matching: true
+  - match: "DOMAIN-SUFFIX,pubmatic.com"
+    policy: $arg.ad-policy
+    pre-matching: true
+  - match: "DOMAIN-SUFFIX,criteo.com"
+    policy: $arg.ad-policy
+    pre-matching: true
+  - match: "DOMAIN-SUFFIX,criteo.net"
+    policy: $arg.ad-policy
+    pre-matching: true
+  - match: "DOMAIN-SUFFIX,taboola.com"
+    policy: $arg.ad-policy
+    pre-matching: true
+  - match: "DOMAIN-SUFFIX,outbrain.com"
+    policy: $arg.ad-policy
+    pre-matching: true
+  - match: "DOMAIN-SUFFIX,openx.net"
+    policy: $arg.ad-policy
+    pre-matching: true
+  - match: "DOMAIN-SUFFIX,rubiconproject.com"
+    policy: $arg.ad-policy
+    pre-matching: true
+  - match: "DOMAIN-SUFFIX,adcolony.com"
+    policy: $arg.ad-policy
+    pre-matching: true
+  - match: "DOMAIN-SUFFIX,chartboost.com"
+    policy: $arg.ad-policy
+    pre-matching: true
+  - match: "DOMAIN-SUFFIX,smaato.net"
+    policy: $arg.ad-policy
+    pre-matching: true
+  - match: "DOMAIN-SUFFIX,amazon-adsystem.com"
+    policy: $arg.ad-policy
+    pre-matching: true
+  - match: "DOMAIN,fundingchoicesmessages.google.com"
+    policy: $arg.ad-policy
+    pre-matching: true
+  - match: "DOMAIN,odm.app-ads-services.com"
+    policy: $arg.ad-policy
+    pre-matching: true
+  # ── 2. 国内主流开屏与通用广告投放 ──
+  - match: "DOMAIN-SUFFIX,ad.xiaomi.com"
+    policy: $arg.ad-policy
+    pre-matching: true
+  - match: "DOMAIN,afd.baidu.com"
+    policy: $arg.ad-policy
+    pre-matching: true
+  - match: "DOMAIN,als.baidu.com"
+    policy: $arg.ad-policy
+    pre-matching: true
+  - match: "DOMAIN,mobads.baidu.com"
+    policy: $arg.ad-policy
+    pre-matching: true
+  - match: "DOMAIN,mobads-logs.baidu.com"
+    policy: $arg.ad-policy
+    pre-matching: true
+  - match: "DOMAIN,mobads-pre-config.cdn.bcebos.com"
+    policy: $arg.ad-policy
+    pre-matching: true
+  - match: "DOMAIN-SUFFIX,gdt.qq.com"
+    policy: $arg.ad-policy
+    pre-matching: true
+  - match: "DOMAIN-SUFFIX,l.qq.com"
+    policy: $arg.ad-policy
+    pre-matching: true
+  - match: "DOMAIN-SUFFIX,gdtimg.com"
+    policy: $arg.ad-policy
+    pre-matching: true
+  - match: "DOMAIN-SUFFIX,ugdtimg.com"
+    policy: $arg.ad-policy
+    pre-matching: true
+  - match: "DOMAIN,sdk.e.qq.com"
+    policy: $arg.ad-policy
+    pre-matching: true
+  - match: "DOMAIN,tangram.e.qq.com"
+    policy: $arg.ad-policy
+    pre-matching: true
+  - match: "DOMAIN-SUFFIX,pangolin-sdk-toutiao.com"
+    policy: $arg.ad-policy
+    pre-matching: true
+  - match: "DOMAIN-SUFFIX,pglstatp-toutiao.com"
+    policy: $arg.ad-policy
+    pre-matching: true
+  - match: "DOMAIN-SUFFIX,ctobsnssdk.com"
+    policy: $arg.ad-policy
+    pre-matching: true
+  - match: "DOMAIN-SUFFIX,pangle.io"
+    policy: $arg.ad-policy
+    pre-matching: true
+  - match: "DOMAIN,et.tanx.com"
+    policy: $arg.ad-policy
+    pre-matching: true
+  - match: "DOMAIN,df.tanx.com"
+    policy: $arg.ad-policy
+    pre-matching: true
+  - match: "DOMAIN,opehs.tanx.com"
+    policy: $arg.ad-policy
+    pre-matching: true
+  - match: "DOMAIN-SUFFIX,m1.ad.10010.com"
+    policy: $arg.ad-policy
+    pre-matching: true
+  - match: "DOMAIN,ad.21cn.com"
+    policy: $arg.ad-policy
+    pre-matching: true
+  - match: "DOMAIN,ad.k.21cn.com"
+    policy: $arg.ad-policy
+    pre-matching: true
+  - match: "DOMAIN,admarket.21cn.com"
+    policy: $arg.ad-policy
+    pre-matching: true
+  - match: "DOMAIN,adshows.21cn.com"
+    policy: $arg.ad-policy
+    pre-matching: true
+  - match: "DOMAIN,open-pixon.ads-pixiv.net"
+    policy: $arg.ad-policy
+    pre-matching: true
+  - match: "DOMAIN,t-dsp.pinduoduo.com"
+    policy: $arg.ad-policy
+    pre-matching: true
+  - match: "DOMAIN,video-dsp.pddpic.com"
+    policy: $arg.ad-policy
+    pre-matching: true
+  # ── 3. 国内弹窗与广告 API 域名 ──
+  - match: "DOMAIN-SUFFIX,adx.yixin.im"
+    policy: $arg.ad-policy
+    pre-matching: true
+  - match: "DOMAIN,ads.cup.com.cn"
+    policy: $arg.ad-policy
+    pre-matching: true
+  - match: "DOMAIN,mercury-gateway.ixiaochuan.cn"
+    policy: $arg.ad-policy
+    pre-matching: true
+  - match: "DOMAIN,adapi.izuiyou.com"
+    policy: $arg.ad-policy
+    pre-matching: true
+  # ── 4. 广告聚合与变现平台 ──
+  - match: "DOMAIN-SUFFIX,anyrtb.com"
+    policy: $arg.ad-policy
+    pre-matching: true
+  - match: "DOMAIN-SUFFIX,anythinktech.com"
+    policy: $arg.ad-policy
+    pre-matching: true
+  - match: "DOMAIN-SUFFIX,birdgesdk.com"
+    policy: $arg.ad-policy
+    pre-matching: true
+  - match: "DOMAIN-SUFFIX,bridgeoos.com"
+    policy: $arg.ad-policy
+    pre-matching: true
+  - match: "DOMAIN-SUFFIX,fancyapi.com"
+    policy: $arg.ad-policy
+    pre-matching: true
+  - match: "DOMAIN-SUFFIX,fancydsp.com"
+    policy: $arg.ad-policy
+    pre-matching: true
+  - match: "DOMAIN-SUFFIX,ironsrc.com"
+    policy: $arg.ad-policy
+    pre-matching: true
+  - match: "DOMAIN-SUFFIX,medproad.com"
+    policy: $arg.ad-policy
+    pre-matching: true
+  - match: "DOMAIN-SUFFIX,mintegral.com"
+    policy: $arg.ad-policy
+    pre-matching: true
+  - match: "DOMAIN-SUFFIX,rayjump.com"
+    policy: $arg.ad-policy
+    pre-matching: true
+  - match: "DOMAIN-SUFFIX,rixengine.com"
+    policy: $arg.ad-policy
+    pre-matching: true
+  - match: "DOMAIN-SUFFIX,supersonicads.com"
+    policy: $arg.ad-policy
+    pre-matching: true
+  - match: "DOMAIN-SUFFIX,toponad.com"
+    policy: $arg.ad-policy
+    pre-matching: true
+  - match: "DOMAIN-SUFFIX,toponadss.com"
+    policy: $arg.ad-policy
+    pre-matching: true
+  - match: "DOMAIN-SUFFIX,tradplusad.com"
+    policy: $arg.ad-policy
+    pre-matching: true
+  # ── 5. 国内头部广告联盟 ──
+  - match: "DOMAIN,dig.bdurl.net"
+    policy: $arg.ad-policy
+    pre-matching: true
+  - match: "DOMAIN,extlog.snssdk.com"
+    policy: $arg.ad-policy
+    pre-matching: true
+  - match: "DOMAIN,lf-ad-ies.bytecdn.cn"
+    policy: $arg.ad-policy
+    pre-matching: true
+  - match: "DOMAIN,mcs.snssdk.com"
+    policy: $arg.ad-policy
+    pre-matching: true
+  - match: "DOMAIN-SUFFIX,bds.snssdk.com"
+    policy: $arg.ad-policy
+    pre-matching: true
+  - match: "DOMAIN-SUFFIX,byteadverts.com"
+    policy: $arg.ad-policy
+    pre-matching: true
+  - match: "DOMAIN,ad.hunyuan.tencent.com"
+    policy: $arg.ad-policy
+    pre-matching: true
+  - match: "DOMAIN,ads.privacy.qq.com"
+    policy: $arg.ad-policy
+    pre-matching: true
+  - match: "DOMAIN,info4.video.qq.com"
+    policy: $arg.ad-policy
+    pre-matching: true
+  - match: "DOMAIN,info6.video.qq.com"
+    policy: $arg.ad-policy
+    pre-matching: true
+  - match: "DOMAIN,oth.str.mdt.qq.com"
+    policy: $arg.ad-policy
+    pre-matching: true
+  - match: "DOMAIN,pgdt.gtimg.cn"
+    policy: $arg.ad-policy
+    pre-matching: true
+  - match: "DOMAIN,qzs.qq.com"
+    policy: $arg.ad-policy
+    pre-matching: true
+  - match: "DOMAIN,sdkconfig.video.qq.com"
+    policy: $arg.ad-policy
+    pre-matching: true
+  - match: "DOMAIN,tdid.m.qq.com"
+    policy: $arg.ad-policy
+    pre-matching: true
+  - match: "DOMAIN,tmead.y.qq.com"
+    policy: $arg.ad-policy
+    pre-matching: true
+  - match: "DOMAIN,tmeadbak.y.qq.com"
+    policy: $arg.ad-policy
+    pre-matching: true
+  - match: "DOMAIN,tmeadcomm.y.qq.com"
+    policy: $arg.ad-policy
+    pre-matching: true
+  - match: "DOMAIN,wup.imtt.qq.com"
+    policy: $arg.ad-policy
+    pre-matching: true
+  - match: "DOMAIN-SUFFIX,imtmp.net"
+    policy: $arg.ad-policy
+    pre-matching: true
+  - match: "DOMAIN,bgg.baidu.com"
+    policy: $arg.ad-policy
+    pre-matching: true
+  - match: "DOMAIN,click-bes.baidu.com"
+    policy: $arg.ad-policy
+    pre-matching: true
+  - match: "DOMAIN,cpro.baidustatic.com"
+    policy: $arg.ad-policy
+    pre-matching: true
+  - match: "DOMAIN,dlswbr.baidu.com"
+    policy: $arg.ad-policy
+    pre-matching: true
+  - match: "DOMAIN,eclick.baidu.com"
+    policy: $arg.ad-policy
+    pre-matching: true
+  - match: "DOMAIN,feed-image.baidu.com"
+    policy: $arg.ad-policy
+    pre-matching: true
+  - match: "DOMAIN,hm.baidu.com"
+    policy: $arg.ad-policy
+    pre-matching: true
+  - match: "DOMAIN,miao.baidu.com"
+    policy: $arg.ad-policy
+    pre-matching: true
+  - match: "DOMAIN,miniapp-ad.cdn.bcebos.com"
+    policy: $arg.ad-policy
+    pre-matching: true
+  - match: "DOMAIN,nadvideo2.baidu.com"
+    policy: $arg.ad-policy
+    pre-matching: true
+  - match: "DOMAIN,wn.pos.baidu.com"
+    policy: $arg.ad-policy
+    pre-matching: true
+  - match: "DOMAIN-SUFFIX,union.baidu.cn"
+    policy: $arg.ad-policy
+    pre-matching: true
+  - match: "DOMAIN-SUFFIX,union.baidu.com"
+    policy: $arg.ad-policy
+    pre-matching: true
+  - match: "DOMAIN,adtrack.e.kuaishou.com"
+    policy: $arg.ad-policy
+    pre-matching: true
+  - match: "DOMAIN,gdfp.gifshow.com"
+    policy: $arg.ad-policy
+    pre-matching: true
+  - match: "DOMAIN,open.e.kuaishou.cn"
+    policy: $arg.ad-policy
+    pre-matching: true
+  - match: "DOMAIN,open.e.kuaishou.com"
+    policy: $arg.ad-policy
+    pre-matching: true
+  - match: "DOMAIN-SUFFIX,adkwai.com"
+    policy: $arg.ad-policy
+    pre-matching: true
+  - match: "DOMAIN-SUFFIX,adukwai.com"
+    policy: $arg.ad-policy
+    pre-matching: true
+  - match: "DOMAIN-SUFFIX,partner.gifshow.com"
+    policy: $arg.ad-policy
+    pre-matching: true
+  - match: "DOMAIN,acjs.aliyun.com"
+    policy: $arg.ad-policy
+    pre-matching: true
+  - match: "DOMAIN,acs4baichuan.m.taobao.com"
+    policy: $arg.ad-policy
+    pre-matching: true
+  - match: "DOMAIN,adash.man.aliyuncs.com"
+    policy: $arg.ad-policy
+    pre-matching: true
+  - match: "DOMAIN,adashx.m.taobao.com"
+    policy: $arg.ad-policy
+    pre-matching: true
+  - match: "DOMAIN,api.sm.cn"
+    policy: $arg.ad-policy
+    pre-matching: true
+  - match: "DOMAIN,applog.uc.cn"
+    policy: $arg.ad-policy
+    pre-matching: true
+  - match: "DOMAIN,arms-retcode.aliyuncs.com"
+    policy: $arg.ad-policy
+    pre-matching: true
+  - match: "DOMAIN,atoken.m.taobao.com"
+    policy: $arg.ad-policy
+    pre-matching: true
+  - match: "DOMAIN,baichuan-sdk.alicdn.com"
+    policy: $arg.ad-policy
+    pre-matching: true
+  - match: "DOMAIN,beacon-api.aliyuncs.com"
+    policy: $arg.ad-policy
+    pre-matching: true
+  - match: "DOMAIN,c.sm.cn"
+    policy: $arg.ad-policy
+    pre-matching: true
+  - match: "DOMAIN,content-understand-strategy.sm.cn"
+    policy: $arg.ad-policy
+    pre-matching: true
+  - match: "DOMAIN,cpc-service-square.aiclk.com"
+    policy: $arg.ad-policy
+    pre-matching: true
+  - match: "DOMAIN,ems.youku.com"
+    policy: $arg.ad-policy
+    pre-matching: true
+  - match: "DOMAIN,hc-ssp.sm.cn"
+    policy: $arg.ad-policy
+    pre-matching: true
+  - match: "DOMAIN,hudong.alicdn.com"
+    policy: $arg.ad-policy
+    pre-matching: true
+  - match: "DOMAIN,huichuan-mc.sm.cn"
+    policy: $arg.ad-policy
+    pre-matching: true
+  - match: "DOMAIN,huichuan.sm.cn"
+    policy: $arg.ad-policy
+    pre-matching: true
+  - match: "DOMAIN,logrcv.aiclk.com"
+    policy: $arg.ad-policy
+    pre-matching: true
+  - match: "DOMAIN,nbsdk-baichuan.alicdn.com"
+    policy: $arg.ad-policy
+    pre-matching: true
+  - match: "DOMAIN,ossgw.alicdn.com"
+    policy: $arg.ad-policy
+    pre-matching: true
+  - match: "DOMAIN,partner.uc.cn"
+    policy: $arg.ad-policy
+    pre-matching: true
+  - match: "DOMAIN,retcode.alicdn.com"
+    policy: $arg.ad-policy
+    pre-matching: true
+  - match: "DOMAIN,sdk-log.partner.sm.cn"
+    policy: $arg.ad-policy
+    pre-matching: true
+  - match: "DOMAIN,gorgon.youdao.com"
+    policy: $arg.ad-policy
+    pre-matching: true
+  - match: "DOMAIN,iad.g.163.com"
+    policy: $arg.ad-policy
+    pre-matching: true
+  - match: "DOMAIN,nex.163.com"
+    policy: $arg.ad-policy
+    pre-matching: true
+  - match: "DOMAIN,dsp-x.jd.com"
+    policy: $arg.ad-policy
+    pre-matching: true
+  - match: "DOMAIN,im-x.jd.com"
+    policy: $arg.ad-policy
+    pre-matching: true
+  - match: "DOMAIN,janapi.jd.com"
+    policy: $arg.ad-policy
+    pre-matching: true
+  - match: "DOMAIN,xlog.jd.com"
+    policy: $arg.ad-policy
+    pre-matching: true
+  - match: "DOMAIN,al-log.d.meituan.net"
+    policy: $arg.ad-policy
+    pre-matching: true
+  - match: "DOMAIN,babel-statistics-android.d.meituan.net"
+    policy: $arg.ad-policy
+    pre-matching: true
+  - match: "DOMAIN,maplocatesdksnapshot.d.meituan.net"
+    policy: $arg.ad-policy
+    pre-matching: true
+  - match: "DOMAIN,metrics-picture.d.meituan.net"
+    policy: $arg.ad-policy
+    pre-matching: true
+  - match: "DOMAIN,route-stats.d.meituan.net"
+    policy: $arg.ad-policy
+    pre-matching: true
+  # ── 6. 国内中小移动广告联盟 ──
+  - match: "DOMAIN,ad-evods.tianya.tv"
+    policy: $arg.ad-policy
+    pre-matching: true
+  - match: "DOMAIN,ad.aggrxinc.com"
+    policy: $arg.ad-policy
+    pre-matching: true
+  - match: "DOMAIN,ad.shunchangzhixing.com"
+    policy: $arg.ad-policy
+    pre-matching: true
+  - match: "DOMAIN,adx.zuoyebang.com"
+    policy: $arg.ad-policy
+    pre-matching: true
+  - match: "DOMAIN,bjimp.voiceads.cn"
+    policy: $arg.ad-policy
+    pre-matching: true
+  - match: "DOMAIN,guide2.bianxianmao.com"
+    policy: $arg.ad-policy
+    pre-matching: true
+  - match: "DOMAIN,iflyad.bj.openstorage.cn"
+    policy: $arg.ad-policy
+    pre-matching: true
+  - match: "DOMAIN,redirect.shunchangzhixing.com"
+    policy: $arg.ad-policy
+    pre-matching: true
+  - match: "DOMAIN,sdk.zhangyuyidong.cn"
+    policy: $arg.ad-policy
+    pre-matching: true
+  - match: "DOMAIN,sdklog.zhangyuyidong.cn"
+    policy: $arg.ad-policy
+    pre-matching: true
+  - match: "DOMAIN,statis.miwuad.com"
+    policy: $arg.ad-policy
+    pre-matching: true
+  - match: "DOMAIN,xadsmartget.adgain.cn"
+    policy: $arg.ad-policy
+    pre-matching: true
+  - match: "DOMAIN,zxid-m.mobileservice.cn"
+    policy: $arg.ad-policy
+    pre-matching: true
+  - match: "DOMAIN-SUFFIX,17admob.com"
+    policy: $arg.ad-policy
+    pre-matching: true
+  - match: "DOMAIN-SUFFIX,1rtb.com"
+    policy: $arg.ad-policy
+    pre-matching: true
+  - match: "DOMAIN-SUFFIX,1rtb.net"
+    policy: $arg.ad-policy
+    pre-matching: true
+  - match: "DOMAIN-SUFFIX,66mobi.com"
+    policy: $arg.ad-policy
+    pre-matching: true
+  - match: "DOMAIN-SUFFIX,ad-scope.com.cn"
+    policy: $arg.ad-policy
+    pre-matching: true
+  - match: "DOMAIN-SUFFIX,ad.gameley.com"
+    policy: $arg.ad-policy
+    pre-matching: true
+  - match: "DOMAIN-SUFFIX,ad.xelements.cn"
+    policy: $arg.ad-policy
+    pre-matching: true
+  - match: "DOMAIN-SUFFIX,adfunlink.com"
+    policy: $arg.ad-policy
+    pre-matching: true
+  - match: "DOMAIN-SUFFIX,adhub.com.cn"
+    policy: $arg.ad-policy
+    pre-matching: true
+  - match: "DOMAIN-SUFFIX,adintl.cn"
+    policy: $arg.ad-policy
+    pre-matching: true
+  - match: "DOMAIN-SUFFIX,admobile.mobi"
+    policy: $arg.ad-policy
+    pre-matching: true
+  - match: "DOMAIN-SUFFIX,admobile.net.cn"
+    policy: $arg.ad-policy
+    pre-matching: true
+  - match: "DOMAIN-SUFFIX,admobile.top"
+    policy: $arg.ad-policy
+    pre-matching: true
+  - match: "DOMAIN-SUFFIX,admobile.vip"
+    policy: $arg.ad-policy
+    pre-matching: true
+  - match: "DOMAIN-SUFFIX,adn-plus.com.cn"
+    policy: $arg.ad-policy
+    pre-matching: true
+  - match: "DOMAIN-SUFFIX,adnplus.com.cn"
+    policy: $arg.ad-policy
+    pre-matching: true
+  - match: "DOMAIN-SUFFIX,adscope.cn"
+    policy: $arg.ad-policy
+    pre-matching: true
+  - match: "DOMAIN-SUFFIX,adscope.com.cn"
+    policy: $arg.ad-policy
+    pre-matching: true
+  - match: "DOMAIN-SUFFIX,adscope.xyz"
+    policy: $arg.ad-policy
+    pre-matching: true
+  - match: "DOMAIN-SUFFIX,adshenshi.com"
+    policy: $arg.ad-policy
+    pre-matching: true
+  - match: "DOMAIN-SUFFIX,adsrvr.cn"
+    policy: $arg.ad-policy
+    pre-matching: true
+  - match: "DOMAIN-SUFFIX,adsrvr.org"
+    policy: $arg.ad-policy
+    pre-matching: true
+  - match: "DOMAIN-SUFFIX,adtaipo.com"
+    policy: $arg.ad-policy
+    pre-matching: true
+  - match: "DOMAIN-SUFFIX,adtianmai.com"
+    policy: $arg.ad-policy
+    pre-matching: true
+  - match: "DOMAIN-SUFFIX,advlion.com"
+    policy: $arg.ad-policy
+    pre-matching: true
+  - match: "DOMAIN-SUFFIX,adwangmai.com"
+    policy: $arg.ad-policy
+    pre-matching: true
+  - match: "DOMAIN-SUFFIX,adx.52qumao.com"
+    policy: $arg.ad-policy
+    pre-matching: true
+  - match: "DOMAIN-SUFFIX,api.touch-moblie.com"
+    policy: $arg.ad-policy
+    pre-matching: true
+  - match: "DOMAIN-SUFFIX,appsad.cn"
+    policy: $arg.ad-policy
+    pre-matching: true
+  - match: "DOMAIN-SUFFIX,artcto.com"
+    policy: $arg.ad-policy
+    pre-matching: true
+  - match: "DOMAIN-SUFFIX,bayescom.com"
+    policy: $arg.ad-policy
+    pre-matching: true
+  - match: "DOMAIN-SUFFIX,beanxin.com"
+    policy: $arg.ad-policy
+    pre-matching: true
+  - match: "DOMAIN-SUFFIX,beizi.biz"
+    policy: $arg.ad-policy
+    pre-matching: true
+  - match: "DOMAIN-SUFFIX,beizi.info"
+    policy: $arg.ad-policy
+    pre-matching: true
+  - match: "DOMAIN-SUFFIX,beizi.online"
+    policy: $arg.ad-policy
+    pre-matching: true
+  - match: "DOMAIN-SUFFIX,bxsnews.com"
+    policy: $arg.ad-policy
+    pre-matching: true
+  - match: "DOMAIN-SUFFIX,combocn.com"
+    policy: $arg.ad-policy
+    pre-matching: true
+  - match: "DOMAIN-SUFFIX,cxwlad.com"
+    policy: $arg.ad-policy
+    pre-matching: true
+  - match: "DOMAIN-SUFFIX,domob.cn"
+    policy: $arg.ad-policy
+    pre-matching: true
+  - match: "DOMAIN-SUFFIX,etoolads.cn"
+    policy: $arg.ad-policy
+    pre-matching: true
+  - match: "DOMAIN-SUFFIX,fanglinad.com"
+    policy: $arg.ad-policy
+    pre-matching: true
+  - match: "DOMAIN-SUFFIX,fireluck.cn"
+    policy: $arg.ad-policy
+    pre-matching: true
+  - match: "DOMAIN-SUFFIX,halomobi.com"
+    policy: $arg.ad-policy
+    pre-matching: true
+  - match: "DOMAIN-SUFFIX,hubcloud.com.cn"
+    policy: $arg.ad-policy
+    pre-matching: true
+  - match: "DOMAIN-SUFFIX,hzjizhun.cn"
+    policy: $arg.ad-policy
+    pre-matching: true
+  - match: "DOMAIN-SUFFIX,hzjizhun.com"
+    policy: $arg.ad-policy
+    pre-matching: true
+  - match: "DOMAIN-SUFFIX,iaddata.com"
+    policy: $arg.ad-policy
+    pre-matching: true
+  - match: "DOMAIN-SUFFIX,inmobi.cn"
+    policy: $arg.ad-policy
+    pre-matching: true
+  - match: "DOMAIN-SUFFIX,iytcdn.com"
+    policy: $arg.ad-policy
+    pre-matching: true
+  - match: "DOMAIN-SUFFIX,kuaichuanad.com"
+    policy: $arg.ad-policy
+    pre-matching: true
+  - match: "DOMAIN-SUFFIX,kuaiyiad.com"
+    policy: $arg.ad-policy
+    pre-matching: true
+  - match: "DOMAIN-SUFFIX,letway.cn"
+    policy: $arg.ad-policy
+    pre-matching: true
+  - match: "DOMAIN-SUFFIX,lnk0.com"
+    policy: $arg.ad-policy
+    pre-matching: true
+  - match: "DOMAIN-SUFFIX,maplehaze.cn"
+    policy: $arg.ad-policy
+    pre-matching: true
+  - match: "DOMAIN-SUFFIX,mentamob.com"
+    policy: $arg.ad-policy
+    pre-matching: true
+  - match: "DOMAIN-SUFFIX,miaozhen.com"
+    policy: $arg.ad-policy
+    pre-matching: true
+  - match: "DOMAIN-SUFFIX,mobrtb.com"
+    policy: $arg.ad-policy
+    pre-matching: true
+  - match: "DOMAIN-SUFFIX,motowoo.com"
+    policy: $arg.ad-policy
+    pre-matching: true
+  - match: "DOMAIN-SUFFIX,newitai.com"
+    policy: $arg.ad-policy
+    pre-matching: true
+  - match: "DOMAIN-SUFFIX,popadshop.com"
+    policy: $arg.ad-policy
+    pre-matching: true
+  - match: "DOMAIN-SUFFIX,puata.info"
+    policy: $arg.ad-policy
+    pre-matching: true
+  - match: "DOMAIN-SUFFIX,qchannel01.cn"
+    policy: $arg.ad-policy
+    pre-matching: true
+  - match: "DOMAIN-SUFFIX,qidianad.com"
+    policy: $arg.ad-policy
+    pre-matching: true
+  - match: "DOMAIN-SUFFIX,ranfenghd.com"
+    policy: $arg.ad-policy
+    pre-matching: true
+  - match: "DOMAIN-SUFFIX,readgps.com"
+    policy: $arg.ad-policy
+    pre-matching: true
+  - match: "DOMAIN-SUFFIX,richmob.cn"
+    policy: $arg.ad-policy
+    pre-matching: true
+  - match: "DOMAIN-SUFFIX,setway.cn"
+    policy: $arg.ad-policy
+    pre-matching: true
+  - match: "DOMAIN-SUFFIX,shanghailingye.cn"
+    policy: $arg.ad-policy
+    pre-matching: true
+  - match: "DOMAIN-SUFFIX,shenshiads.com"
+    policy: $arg.ad-policy
+    pre-matching: true
+  - match: "DOMAIN-SUFFIX,sigmob.cn"
+    policy: $arg.ad-policy
+    pre-matching: true
+  - match: "DOMAIN-SUFFIX,slyxmobi.com"
+    policy: $arg.ad-policy
+    pre-matching: true
+  - match: "DOMAIN-SUFFIX,sogaha.cn"
+    policy: $arg.ad-policy
+    pre-matching: true
+  - match: "DOMAIN-SUFFIX,statisticslinks.com"
+    policy: $arg.ad-policy
+    pre-matching: true
+  - match: "DOMAIN-SUFFIX,tianmu.mobi"
+    policy: $arg.ad-policy
+    pre-matching: true
+  - match: "DOMAIN-SUFFIX,tobidad.cn"
+    policy: $arg.ad-policy
+    pre-matching: true
+  - match: "DOMAIN-SUFFIX,tobidad.com"
+    policy: $arg.ad-policy
+    pre-matching: true
+  - match: "DOMAIN-SUFFIX,tuia.cn"
+    policy: $arg.ad-policy
+    pre-matching: true
+  - match: "DOMAIN-SUFFIX,ubixioe.com"
+    policy: $arg.ad-policy
+    pre-matching: true
+  - match: "DOMAIN-SUFFIX,uyunad.com"
+    policy: $arg.ad-policy
+    pre-matching: true
+  - match: "DOMAIN-SUFFIX,wayio.cn"
+    policy: $arg.ad-policy
+    pre-matching: true
+  - match: "DOMAIN-SUFFIX,xcultur.com"
+    policy: $arg.ad-policy
+    pre-matching: true
+  - match: "DOMAIN-SUFFIX,xdplt.com"
+    policy: $arg.ad-policy
+    pre-matching: true
+  - match: "DOMAIN-SUFFIX,xinduoad.com"
+    policy: $arg.ad-policy
+    pre-matching: true
+  - match: "DOMAIN-SUFFIX,yiweiads.com"
+    policy: $arg.ad-policy
+    pre-matching: true
+  - match: "DOMAIN-SUFFIX,yfanads.com"
+    policy: $arg.ad-policy
+    pre-matching: true
+  # ── 7. 国内联盟关键词与组合规则（正常阶段匹配，让白名单优先） ──
+  - match: "AND,((DOMAIN-KEYWORD,-ad-),(DOMAIN-SUFFIX,byteimg.com))"
+    policy: $arg.ad-policy
+  - match: "AND,((DOMAIN-KEYWORD,ads),(DOMAIN-KEYWORD,-normal.zijieapi.com))"
+    policy: $arg.ad-policy
+  - match: "DOMAIN-KEYWORD,-ad-sign.byteimg.com"
+    policy: $arg.ad-policy
+  - match: "DOMAIN-KEYWORD,-ad.byteoversea.com"
+    policy: $arg.ad-policy
+  - match: "DOMAIN-KEYWORD,asiad.byteactivity"
+    policy: $arg.ad-policy
+  - match: "DOMAIN-KEYWORD,pangolin"
+    policy: $arg.ad-policy
+  - match: "DOMAIN-KEYWORD,panplayable-toutiao"
+    policy: $arg.ad-policy
+  - match: "DOMAIN-KEYWORD,pglstatp"
+    policy: $arg.ad-policy
+  - match: "AND,((DOMAIN-KEYWORD,adash),(DOMAIN-SUFFIX,ut.taobao.com))"
+    policy: $arg.ad-policy
+  # ── 8. 海外广告联盟与归因 SDK ──
+  - match: "DOMAIN,ep7.facebook.com"
+    policy: $arg.global-policy
+  - match: "DOMAIN-SUFFIX,adsappier.com"
+    policy: $arg.global-policy
+  - match: "DOMAIN-SUFFIX,adsmoloco.com"
+    policy: $arg.global-policy
+  - match: "DOMAIN-SUFFIX,amplitude.com"
+    policy: $arg.global-policy
+  - match: "DOMAIN-SUFFIX,applovin.com"
+    policy: $arg.global-policy
+  - match: "DOMAIN-SUFFIX,applvn.com"
+    policy: $arg.global-policy
+  - match: "DOMAIN-SUFFIX,doubleverify.com"
+    policy: $arg.global-policy
+  - match: "DOMAIN-SUFFIX,fivecdm.com"
+    policy: $arg.global-policy
+  - match: "DOMAIN-SUFFIX,iads.unity3d.com"
+    policy: $arg.global-policy
+  - match: "DOMAIN-SUFFIX,inmobi.com"
+    policy: $arg.global-policy
+  - match: "DOMAIN-SUFFIX,inmobicdn.net"
+    policy: $arg.global-policy
+  - match: "DOMAIN-SUFFIX,moloco.com"
+    policy: $arg.global-policy
+  - match: "DOMAIN-SUFFIX,skarb.club"
+    policy: $arg.global-policy
+  - match: "DOMAIN-SUFFIX,skarb.work"
+    policy: $arg.global-policy
+  - match: "DOMAIN-SUFFIX,smadex.com"
+    policy: $arg.global-policy
+  - match: "DOMAIN-SUFFIX,tapad.com"
+    policy: $arg.global-policy
+  - match: "DOMAIN-SUFFIX,tapjoy.com"
+    policy: $arg.global-policy
+  - match: "DOMAIN-SUFFIX,unityads.unity3d.com"
+    policy: $arg.global-policy
+  - match: "DOMAIN-SUFFIX,unityads.unitychina.cn"
+    policy: $arg.global-policy
+  - match: "DOMAIN-SUFFIX,vungle.com"
+    policy: $arg.global-policy
+  # ── 9. 应用埋点、遥测与归因追踪 ──
+  - match: "DOMAIN,data.mistat.xiaomi.com"
+    policy: $arg.telemetry-policy
+  - match: "DOMAIN,tracking.intl.miui.com"
+    policy: $arg.telemetry-policy
+  - match: "DOMAIN-SUFFIX,umeng.com"
+    policy: $arg.telemetry-policy
+  - match: "DOMAIN-SUFFIX,umengcloud.com"
+    policy: $arg.telemetry-policy
+  - match: "DOMAIN-SUFFIX,umtrack.com"
+    policy: $arg.telemetry-policy
+  - match: "DOMAIN-SUFFIX,growingio.com"
+    policy: $arg.telemetry-policy
+  - match: "DOMAIN-SUFFIX,talkingdata.net"
+    policy: $arg.telemetry-policy
+  - match: "DOMAIN-SUFFIX,sensorsdata.cn"
+    policy: $arg.telemetry-policy
+  - match: "DOMAIN,firebaselogging-pa.googleapis.com"
+    policy: $arg.telemetry-policy
+  - match: "DOMAIN,firebaseinappmessaging.googleapis.com"
+    policy: $arg.telemetry-policy
+  - match: "DOMAIN,app-analytics-services.com"
+    policy: $arg.telemetry-policy
+  - match: "DOMAIN-SUFFIX,branch.io"
+    policy: $arg.telemetry-policy
+  - match: "DOMAIN-SUFFIX,singular.net"
+    policy: $arg.telemetry-policy
+  - match: "DOMAIN-SUFFIX,kochava.com"
+    policy: $arg.telemetry-policy
+  - match: "DOMAIN-SUFFIX,appsflyersdk.com"
+    policy: $arg.telemetry-policy
+  - match: "DOMAIN-SUFFIX,adjust.com"
+    policy: $arg.telemetry-policy
+  - match: "DOMAIN-SUFFIX,adjust.io"
+    policy: $arg.telemetry-policy
+  - match: "DOMAIN-SUFFIX,adjust.net.in"
+    policy: $arg.telemetry-policy
+  # ── 10. 推送、崩溃与安装统计 SDK ──
+  - match: "DOMAIN,h.trace.qq.com"
+    policy: $arg.push-policy
+  - match: "DOMAIN,huatuocode.huatuo.qq.com"
+    policy: $arg.push-policy
+  - match: "DOMAIN,ios.bugly.qq.com"
+    policy: $arg.push-policy
+  - match: "DOMAIN,ios.video.mpush.qq.com"
+    policy: $arg.push-policy
+  - match: "DOMAIN,otheve.beacon.qq.com"
+    policy: $arg.push-policy
+  - match: "DOMAIN,pro.bugly.qq.com"
+    policy: $arg.push-policy
+  - match: "DOMAIN,rmonitor.qq.com"
+    policy: $arg.push-policy
+  - match: "DOMAIN,stat.y.qq.com"
+    policy: $arg.push-policy
+  - match: "DOMAIN,stat6.y.qq.com"
+    policy: $arg.push-policy
+  - match: "DOMAIN,tpns.qq.com"
+    policy: $arg.push-policy
+  - match: "DOMAIN,tpstelemetry.tencent.com"
+    policy: $arg.push-policy
+  - match: "DOMAIN,trace.qq.com"
+    policy: $arg.push-policy
+  - match: "DOMAIN,trace.video.qq.com"
+    policy: $arg.push-policy
+  - match: "DOMAIN-SUFFIX,deepinstall.com"
+    policy: $arg.push-policy
+  - match: "DOMAIN-SUFFIX,dratio.com"
+    policy: $arg.push-policy
+  - match: "DOMAIN-SUFFIX,dutils.com"
+    policy: $arg.push-policy
+  - match: "DOMAIN-SUFFIX,eshiqi.com"
+    policy: $arg.push-policy
+  - match: "DOMAIN-SUFFIX,fwosapp.com"
+    policy: $arg.push-policy
+  - match: "DOMAIN-SUFFIX,getui.com"
+    policy: $arg.push-policy
+  - match: "DOMAIN-SUFFIX,getui.net"
+    policy: $arg.push-policy
+  - match: "DOMAIN-SUFFIX,igexin.com"
+    policy: $arg.push-policy
+  - match: "DOMAIN-SUFFIX,installtongji.online"
+    policy: $arg.push-policy
+  - match: "DOMAIN-SUFFIX,installtongji.top"
+    policy: $arg.push-policy
+  - match: "DOMAIN-SUFFIX,jiguang.cn"
+    policy: $arg.push-policy
+  - match: "DOMAIN-SUFFIX,jpush.cn"
+    policy: $arg.push-policy
+  - match: "DOMAIN-SUFFIX,jpush.io"
+    policy: $arg.push-policy
+  - match: "DOMAIN-SUFFIX,lydaas.cn"
+    policy: $arg.push-policy
+  - match: "DOMAIN-SUFFIX,lydaas.com"
+    policy: $arg.push-policy
+  - match: "DOMAIN-SUFFIX,lydaas.com.cn"
+    policy: $arg.push-policy
+  - match: "DOMAIN-SUFFIX,lydaas.net"
+    policy: $arg.push-policy
+  - match: "DOMAIN-SUFFIX,lydass.cn"
+    policy: $arg.push-policy
+  - match: "DOMAIN-SUFFIX,lydass.com.cn"
+    policy: $arg.push-policy
+  - match: "DOMAIN-SUFFIX,lydass.net"
+    policy: $arg.push-policy
+  - match: "DOMAIN-SUFFIX,mob.com"
+    policy: $arg.push-policy
+  - match: "DOMAIN-SUFFIX,mobmore.com"
+    policy: $arg.push-policy
+  - match: "DOMAIN-SUFFIX,opadlink.com"
+    policy: $arg.push-policy
+  - match: "DOMAIN-SUFFIX,openinstall.com"
+    policy: $arg.push-policy
+  - match: "DOMAIN-SUFFIX,openinstall.io"
+    policy: $arg.push-policy
+  - match: "DOMAIN-SUFFIX,openinstall.online"
+    policy: $arg.push-policy
+  - match: "DOMAIN-SUFFIX,openinstall.top"
+    policy: $arg.push-policy
+  - match: "DOMAIN-SUFFIX,openlink.cc"
+    policy: $arg.push-policy
+  - match: "DOMAIN-SUFFIX,oplinking.com"
+    policy: $arg.push-policy
+  - match: "DOMAIN-SUFFIX,opstatistics.cn"
+    policy: $arg.push-policy
+  - match: "DOMAIN-SUFFIX,opstatistics.com"
+    policy: $arg.push-policy
+  - match: "DOMAIN-SUFFIX,rhinokeen.com"
+    policy: $arg.push-policy
+  - match: "DOMAIN-SUFFIX,staevent.work"
+    policy: $arg.push-policy
+  - match: "DOMAIN-SUFFIX,staevent.xyz"
+    policy: $arg.push-policy
+  - match: "DOMAIN-SUFFIX,statchannel.store"
+    policy: $arg.push-policy
+  - match: "DOMAIN-SUFFIX,statchannel.top"
+    policy: $arg.push-policy
+  - match: "DOMAIN-SUFFIX,statschannel.xyz"
+    policy: $arg.push-policy
+  - match: "DOMAIN-SUFFIX,statsinstall.xyz"
+    policy: $arg.push-policy
+  - match: "DOMAIN-SUFFIX,um0.cn"
+    policy: $arg.push-policy
+  - match: "DOMAIN-SUFFIX,um1.cn"
+    policy: $arg.push-policy
+  - match: "DOMAIN-SUFFIX,umsns.com"
+    policy: $arg.push-policy
+  - match: "DOMAIN-SUFFIX,umtrack0.com"
+    policy: $arg.push-policy
+  - match: "DOMAIN-SUFFIX,umtrack1.com"
+    policy: $arg.push-policy
+  - match: "DOMAIN-SUFFIX,umtrack2.com"
+    policy: $arg.push-policy
+  - match: "DOMAIN-SUFFIX,umv0.com"
+    policy: $arg.push-policy
+  - match: "DOMAIN-SUFFIX,umv5.com"
+    policy: $arg.push-policy
+  - match: "DOMAIN-SUFFIX,whalecloud.com"
+    policy: $arg.push-policy
+  - match: "DOMAIN-SUFFIX,wrating.com"
+    policy: $arg.push-policy
+  - match: "DOMAIN-SUFFIX,xixikf.com"
+    policy: $arg.push-policy
+  - match: "DOMAIN-SUFFIX,yksdks.com"
+    policy: $arg.push-policy
+  # ── 11. 第三方弹窗与广告素材 CDN ──
+  - match: "DOMAIN,business.msstatic.com"
+    policy: $arg.media-policy
+  - match: "DOMAIN-SUFFIX,v1d.szbdyd.com"
+    policy: $arg.media-policy
+  - match: "DOMAIN,mall-dsp2.qinlinkeji.com"
+    policy: $arg.media-policy
+  - match: "DOMAIN,mallapi2.qinlinkeji.com"
+    policy: $arg.media-policy
+  - match: "DOMAIN,conf-darwin.xycdn.com"
+    policy: $arg.media-policy
+  - match: "DOMAIN,sdk1xyajs.data.kuiniuca.com"
+    policy: $arg.media-policy
