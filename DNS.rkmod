@@ -1,0 +1,279 @@
+# DNS 增强 DNS enhanced（Reka 原生模块 .rkmod）
+# 来源: VirgilClyne/GetSomeFries sgmodule/DNS.sgmodule（🍟 Fries: 🌐 DNS enhanced）
+# 上游 commit: ded16373d311212b19efc9348f2cba7962175f44 (2024-04-18)，上游文件 sha256: 643d3a54cc42739c9e1cf1e2b134a4487a999b9922c35baca8beb90ef3474e8e
+# 转换说明: [Host] 225 条全量保留 -> dns.hosts 静态映射 29 条 + dns.nameserver-policy 按域名指定 DNS 196 条
+#   （Surge *.x 通配改为 Reka +.x 含子域；server:syslib 改为 system；? 单字符通配改为 *；
+#   quic://dns.alidns.com、https DoH、明文 IP 上游均按 Reka DNS 端点写法原样保留）。
+#   [General] 两项 Reka 模块无法承载：use-local-host-item-for-proxy 无对应字段；
+#   encrypted-dns-follow-outbound-mode=false 与 Reka 默认一致（DNS 服务器默认直连、不遵循规则），无需手动设置。
+#   模块 DNS 与主配置合并、主配置已有条目优先；本模块不改主配置的 nameserver（单条加密 DNS 原则不受影响），
+#   但 196 条分流会让阿里/腾讯/百度/字节等域名改走各自 DNS（含明文 180.76.76.76、180.184.1.1、119.29.29.29），启用前请知悉。
+# 导入: Reka 工具 › 模块 › + › 从 URL 添加，粘贴本文件 raw 链接。无 MITM、无脚本、无规则。
+#   误杀/解析异常（路由器后台、iCloud、FCM 推送 mtalk 静态 IP 可能过期）先关本模块排查。
+schema-version: 1
+kind: module
+
+meta:
+  id: virgilclyne.dns-enhanced
+  name:
+    zh-Hans: DNS 增强
+    en: DNS enhanced
+  description: 域名按所属 DNS 分流解析（阿里/腾讯/百度/360/字节/B站/Apple/台湾等 196 条），路由器地址用系统 DNS 解析，特殊地址静态映射 29 条。由 VirgilClyne Surge 模块转换（Reka 转换：xietudou）
+  version: 1.0.0
+  author: VirgilClyne
+  homepage: https://github.com/VirgilClyne/GetSomeFries/wiki/%F0%9F%8C%90-DNS
+  icon: https://raw.githubusercontent.com/Koolson/Qure/master/IconSet/Color/Server.png
+  category: dns
+  tags: [dns, hosts]
+  platforms: [ios, macos]
+
+dns:
+  hosts:
+    # --- CUSTOM HOSTS ---
+    # > IPv6
+    "ip6-localhost": "::1"
+    "ip6-loopback": "::1"
+    "ip6-localnet": "fe00::0"
+    "ip6-mcastprefix": "ff00::0"
+    "ip6-allnodes": "ff02::1"
+    "ip6-allrouters": "ff02::2"
+    "ip6-allhosts": "ff02::3"
+    # > Encrypted DNS
+    "dns.google": ["8.8.8.8", "8.8.4.4", "2001:4860:4860::8888", "2001:4860:4860::8844"]
+    "dns64.dns.google": ["2001:4860:4860::6464", "2001:4860:4860::64"]
+    "cloudflare-dns.com": ["104.16.249.249", "104.16.248.249", "2606:4700::6810:f8f9", "2606:4700::6810:f9f9"]
+    "1dot1dot1dot1.cloudflare-dns.com": ["1.1.1.1", "1.0.0.1", "2606:4700:4700::1001", "2606:4700:4700::1111"]
+    "one.one.one.one": ["1.1.1.1", "1.0.0.1", "2606:4700:4700::1001", "2606:4700:4700::1111"]
+    "dns.alidns.com": ["223.5.5.5", "223.6.6.6", "2400:3200:baba::1", "2400:3200::1"]
+    "doh.pub": ["1.12.12.12", "120.53.53.53"]
+    "dot.pub": ["1.12.12.12", "120.53.53.53"]
+    "doh.360.cn": ["23.6.48.18", "112.65.69.15"]
+    "dot.360.cn": ["101.198.198.198", "101.198.199.200", "101.198.192.33", "112.65.69.15"]
+    "dns.twnic.tw": ["101.101.101.101", "2001:de4::101", "2001:de4::102"]
+    "ordns.he.net": ["74.82.42.42", "2001:470:20::2"]
+    # > Modify Contents
+    "talk.google.com": "108.177.125.188"
+    "mtalk.google.com": ["108.177.125.188", "2404:6800:4008:c07::bc", "142.250.31.188"]
+    "alt1-mtalk.google.com": ["3.3.3.3", "2607:f8b0:4023:c0b::bc", "64.233.171.188"]
+    "alt2-mtalk.google.com": ["3.3.3.3", "142.250.115.188"]
+    "alt3-mtalk.google.com": ["74.125.200.188", "173.194.77.188"]
+    "alt4-mtalk.google.com": ["74.125.200.188", "173.194.219.188"]
+    "alt5-mtalk.google.com": ["3.3.3.3", "2607:f8b0:4023:1::bc", "142.250.112.188"]
+    "alt6-mtalk.google.com": ["3.3.3.3", "172.217.197.188"]
+    "alt7-mtalk.google.com": ["74.125.200.188", "2607:f8b0:4002:c03::bc", "108.177.12.188"]
+    "alt8-mtalk.google.com": "3.3.3.3"
+  nameserver-policy:
+    # --- CUSTOM DNS ---
+    # > Modify Contents
+    "blog.google": ["119.29.29.29"]
+    "googletraveladservices.com": ["119.29.29.29"]
+    "dl.google.com": ["119.29.29.29"]
+    "dl.l.google.com": ["119.29.29.29"]
+    "clientservices.googleapis.com": ["119.29.29.29"]
+    "update.googleapis.com": ["119.29.29.29"]
+    "translate.googleapis.com": ["119.29.29.29"]
+    "fonts.googleapis.com": ["119.29.29.29"]
+    "fonts.gstatic.com": ["119.29.29.29"]
+    "stun.l.google.com": ["system"]
+    "stun*.l.google.com": ["system"]
+    # > Router Admin Panel
+    "+.id.ui.direct": ["system"]
+    "unifi.local": ["system"]
+    "amplifi.lan": ["system"]
+    "router.synology.com": ["system"]
+    "sila.razer.com": ["system"]
+    "router.asus.com": ["system"]
+    "routerlogin.net": ["system"]
+    "orbilogin.com": ["system"]
+    "www.LinksysSmartWiFi.com": ["system"]
+    "LinksysSmartWiFi.com": ["system"]
+    "myrouter.local": ["system"]
+    "instant.arubanetworks.com": ["system"]
+    "setmeup.arubanetworks.com": ["system"]
+    "www.miwifi.com": ["system"]
+    "miwifi.com": ["system"]
+    "mediarouter.home": ["system"]
+    "tplogin.cn": ["system"]
+    "tplinklogin.net": ["system"]
+    "tplinkwifi.net": ["system"]
+    "melogin.cn": ["system"]
+    "falogin.cn": ["system"]
+    "tendawifi.com": ["system"]
+    "leike.cc": ["system"]
+    "zte.home": ["system"]
+    "p.to": ["system"]
+    "phicomm.me": ["system"]
+    "hiwifi.com": ["system"]
+    "peiluyou.com": ["system"]
+    "_hotspot_.m2m": ["system"]
+    "hotspot.cslwifi.com": ["system"]
+    # > Apple
+    "networking.apple": ["https://doh.dns.apple.com/dns-query"]
+    "+.icloud.com": ["https://doh.dns.apple.com/dns-query"]
+    # > Alphabet
+    # > Cloudflare
+    # > 阿里巴巴
+    "+.alibaba.cn": ["quic://dns.alidns.com"]
+    "+.alibaba.com.cn": ["quic://dns.alidns.com"]
+    "+.china.alibaba.com": ["quic://dns.alidns.com"]
+    "+.1688.com": ["quic://dns.alidns.com"]
+    "+.taobao.com": ["quic://dns.alidns.com"]
+    "+.tbcache.com": ["quic://dns.alidns.com"]
+    "+.tmall.com": ["quic://dns.alidns.com"]
+    "+.alicdn.com": ["quic://dns.alidns.com"]
+    "+.alikunlun.com": ["quic://dns.alidns.com"]
+    "+.aliapp.com": ["quic://dns.alidns.com"]
+    "+.aliapp.org": ["quic://dns.alidns.com"]
+    "+.alibabausercontent.com": ["quic://dns.alidns.com"]
+    "+.mmstat.com": ["quic://dns.alidns.com"]
+    "tb.cn": ["quic://dns.alidns.com"]
+    # > 阿里云
+    "*.aliyun.*": ["quic://dns.alidns.com"]
+    "*.aliyuncdn.*": ["quic://dns.alidns.com"]
+    "+.aliyuncs.com": ["quic://dns.alidns.com"]
+    "*.aliyunddos****.com": ["quic://dns.alidns.com"]
+    "+.aliyundrive.com": ["quic://dns.alidns.com"]
+    "+.aliyundun.com": ["quic://dns.alidns.com"]
+    "+.aliyundunwaf.com": ["quic://dns.alidns.com"]
+    "+.aliyun-inc.com": ["quic://dns.alidns.com"]
+    # > 蚂蚁集团
+    "+.antgroup.com": ["quic://dns.alidns.com"]
+    "+.antfin.com": ["quic://dns.alidns.com"]
+    "+.antfinancial.com": ["quic://dns.alidns.com"]
+    "+.alipay.com": ["quic://dns.alidns.com"]
+    "+.alipay.com.cn": ["quic://dns.alidns.com"]
+    "+.alipaydns.com": ["quic://dns.alidns.com"]
+    "+.alipayeshop.com": ["quic://dns.alidns.com"]
+    "+.alipaylog.com": ["quic://dns.alidns.com"]
+    "+.alipayobjects.com": ["quic://dns.alidns.com"]
+    "+.alipay-eco.com": ["quic://dns.alidns.com"]
+    # > 腾讯
+    "+.tencent.com": ["https://doh.pub/dns-query"]
+    "+.qcloud.com": ["https://doh.pub/dns-query"]
+    "+.qcloudcdn.cn": ["https://doh.pub/dns-query"]
+    "+.qcloudcdn.com": ["https://doh.pub/dns-query"]
+    "+.qcloudcos.com": ["https://doh.pub/dns-query"]
+    "+.qcloudimg.com": ["https://doh.pub/dns-query"]
+    "+.qcloudcjgj.com": ["https://doh.pub/dns-query"]
+    "+.qcloudwzgj.com": ["https://doh.pub/dns-query"]
+    "+.qcloudzygj.com": ["https://doh.pub/dns-query"]
+    "+.myqcloud.com": ["https://doh.pub/dns-query"]
+    "+.tencent-cloud.net": ["https://doh.pub/dns-query"]
+    "+.tencentcloud-aiot.com": ["https://doh.pub/dns-query"]
+    "+.tencentcloudapi.com": ["https://doh.pub/dns-query"]
+    "+.tencentcloudcr.com": ["https://doh.pub/dns-query"]
+    "+.tencentcloudmarket.com": ["https://doh.pub/dns-query"]
+    "+.qq.com": ["https://doh.pub/dns-query"]
+    "+.qlogo.cn": ["https://doh.pub/dns-query"]
+    "+.qpic.cn": ["https://doh.pub/dns-query"]
+    "+.weixin.qq.com": ["https://doh.pub/dns-query"]
+    "+.wx.qq.com": ["https://doh.pub/dns-query"]
+    "+.weixin.com": ["https://doh.pub/dns-query"]
+    "+.weixinbridge.com": ["https://doh.pub/dns-query"]
+    "+.wechat.com": ["https://doh.pub/dns-query"]
+    "+.servicewechat.com": ["https://doh.pub/dns-query"]
+    "+.weiyun.com": ["https://doh.pub/dns-query"]
+    "+.gtimg.cn": ["https://doh.pub/dns-query"]
+    "+.idqqimg.com": ["https://doh.pub/dns-query"]
+    "+.cdn-go.cn": ["https://doh.pub/dns-query"]
+    "+.smtcdns.com": ["https://doh.pub/dns-query"]
+    "+.smtcdns.net": ["https://doh.pub/dns-query"]
+    "url.cn": ["https://doh.pub/dns-query"]
+    # > 百度
+    "+.baidu": ["180.76.76.76"]
+    "+.baidu.com": ["180.76.76.76"]
+    "+.bdimg.com": ["180.76.76.76"]
+    "+.bdstatic.com": ["180.76.76.76"]
+    "*.baidupcs.*": ["180.76.76.76"]
+    "*.baiduyuncdn.*": ["180.76.76.76"]
+    "*.baiduyundns.*": ["180.76.76.76"]
+    "*.bdydns.*": ["180.76.76.76"]
+    "*.bdycdn.*": ["180.76.76.76"]
+    "+.bdysite.com": ["180.76.76.76"]
+    "+.bdysites.com": ["180.76.76.76"]
+    "*.baidubce.*": ["180.76.76.76"]
+    "*.bcedns.*": ["180.76.76.76"]
+    "+.bcebos.com": ["180.76.76.76"]
+    "+.bcevod.com": ["180.76.76.76"]
+    "+.bceimg.com": ["180.76.76.76"]
+    "+.bcehost.com": ["180.76.76.76"]
+    "+.bcehosts.com": ["180.76.76.76"]
+    "dwz.cn": ["180.76.76.76"]
+    # > 360
+    "+.360.cn": ["https://doh.360.cn/dns-query"]
+    "+.360safe.com": ["https://doh.360.cn/dns-query"]
+    "+.360kuai.com": ["https://doh.360.cn/dns-query"]
+    "+.so.com": ["https://doh.360.cn/dns-query"]
+    "+.360webcache.com": ["https://doh.360.cn/dns-query"]
+    "+.qihuapi.com": ["https://doh.360.cn/dns-query"]
+    "+.qhimg.com": ["https://doh.360.cn/dns-query"]
+    "+.qhimgs.com": ["https://doh.360.cn/dns-query"]
+    "*.qhimgs*.com": ["https://doh.360.cn/dns-query"]
+    "+.qhmsg.com": ["https://doh.360.cn/dns-query"]
+    "+.qhres.com": ["https://doh.360.cn/dns-query"]
+    "*.qhres*.com": ["https://doh.360.cn/dns-query"]
+    "+.dhrest.com": ["https://doh.360.cn/dns-query"]
+    "+.qhupdate.com": ["https://doh.360.cn/dns-query"]
+    "+.yunpan.cn": ["https://doh.360.cn/dns-query"]
+    "+.yunpan.com.cn": ["https://doh.360.cn/dns-query"]
+    "+.yunpan.com": ["https://doh.360.cn/dns-query"]
+    "urlqh.cn": ["https://doh.360.cn/dns-query"]
+    # > Bytedance
+    "+.amemv.com": ["180.184.1.1"]
+    "+.bdxiguaimg.com": ["180.184.1.1"]
+    "+.bdxiguastatic.com": ["180.184.1.1"]
+    "+.byted-static.com": ["180.184.1.1"]
+    "*.bytedance.*": ["180.184.1.1"]
+    "+.bytedns.net": ["180.184.1.1"]
+    "+.bytednsdoc.com": ["180.184.1.1"]
+    "+.bytegoofy.com": ["180.184.1.1"]
+    "+.byteimg.com": ["180.184.1.1"]
+    "+.bytescm.com": ["180.184.1.1"]
+    "+.bytetos.com": ["180.184.1.1"]
+    "+.bytexservice.com": ["180.184.1.1"]
+    "+.douyin.com": ["180.184.1.1"]
+    "+.douyinpic.com": ["180.184.1.1"]
+    "+.douyinstatic.com": ["180.184.1.1"]
+    "+.douyinvod.com": ["180.184.1.1"]
+    "+.feelgood.cn": ["180.184.1.1"]
+    "+.feiliao.com": ["180.184.1.1"]
+    "+.gifshow.com": ["180.184.1.1"]
+    "+.huoshan.com": ["180.184.1.1"]
+    "+.huoshanzhibo.com": ["180.184.1.1"]
+    "+.ibytedapm.com": ["180.184.1.1"]
+    "+.iesdouyin.com": ["180.184.1.1"]
+    "+.ixigua.com": ["180.184.1.1"]
+    "+.kspkg.com": ["180.184.1.1"]
+    "+.pstatp.com": ["180.184.1.1"]
+    "+.snssdk.com": ["180.184.1.1"]
+    "+.toutiao.com": ["180.184.1.1"]
+    "+.toutiao13.com": ["180.184.1.1"]
+    "*.toutiao***.***": ["180.184.1.1"]
+    "+.toutiaocloud.cn": ["180.184.1.1"]
+    "+.toutiaocloud.com": ["180.184.1.1"]
+    "+.toutiaopage.com": ["180.184.1.1"]
+    "+.wukong.com": ["180.184.1.1"]
+    "+.zijieapi.com": ["180.184.1.1"]
+    "+.zijieimg.com": ["180.184.1.1"]
+    "+.zjbyte.com": ["180.184.1.1"]
+    "+.zjcdn.com": ["180.184.1.1"]
+    # > BiliBili
+    "upos-sz-mirrorali.bilivideo.com": ["quic://dns.alidns.com"]
+    "upos-sz-mirrorali*.bilivideo.com": ["quic://dns.alidns.com"]
+    "upos-sz-mirrorali**.bilivideo.com": ["quic://dns.alidns.com"]
+    "upos-sz-mirrorbos.bilivideo.com": ["180.76.76.76"]
+    "upos-sz-mirrorcos.bilivideo.com": ["https://doh.pub/dns-query"]
+    "upos-sz-mirrorcos*.bilivideo.com": ["https://doh.pub/dns-query"]
+    "upos-sz-mirrorcos**.bilivideo.com": ["https://doh.pub/dns-query"]
+    "upos-sz-upcdnbd**.bilivideo.com": ["180.76.76.76"]
+    "upos-sz-upcdntx.bilivideo.com": ["https://doh.pub/dns-query"]
+    # > 🇨🇳 CHN
+    # > 🇭🇰 HKG
+    # > 🇹🇼 TWN
+    "+.cht.com.tw": ["https://dns.hinet.net/dns-query"]
+    "+.hinet.net": ["https://dns.hinet.net/dns-query"]
+    "+.emome.net": ["https://dns.hinet.net/dns-query"]
+    "+.tw": ["https://dns.twnic.tw/dns-query"]
+    "+.taipei": ["https://dns.twnic.tw/dns-query"]
+    # > 🇺🇸 USA
+    "+.he.net": ["https://ordns.he.net/dns-query"]
