@@ -1,0 +1,110 @@
+# PingMe&WeTalk 每日签到 — Stash 覆写
+# 来源：Loon 插件 PingMe&WeTalk（怎么肥事[luckyday]，
+#       https://axhani.pages.dev/refs/heads/main/Loon/Plugin/PingMe.plugin，
+#       插件日期 2026-04-16），脚本 PingMe.js / WeTalk.js
+#       （https://luckyday.kdns.fr/refs/heads/main/Script%20/Tasks/）。
+# 转换说明：源插件无面板项。6 个参数全部保留为覆写参数（4 个开关 +
+# PM/WT 定时，默认值同上游；Stash cron 支持逗号列表，需 Stash 5.1+，
+# 旧版请把定时改成单个时间）；规则 1 条、cron 签到 2 条、token 捕获
+# 2 条、MITM 2 主机全量保留。脚本为同仓库 Stash 适配版
+# （PingMe-Stash.js / WeTalk-Stash.js）：垫片处理覆写开关
+# （$argument enable=false 直接结束）与 $httpClient timeout
+# 毫秒→秒换算，其余逻辑与上游一致；上游脚本主机对非 Loon UA 返回
+# 403，故不直接引用远程脚本，上游更新时重新生成适配版。
+# 规则策略：原 Loon 版 PROXY 分流在 Stash 无对应内置策略，改为 policy
+# 参数（默认 DIRECT）——请在覆写详情「参数」里改成包含所有节点的
+# round-robin（负载均衡）策略组名，与主配置 proxy-groups 一字不差，
+# 否则多账号签到可能同 IP 被风控。覆写规则默认插入主配置规则最前。
+# 导入：Stash 覆写 › 从 URL 添加，粘贴 raw 链接；需开 MITM 并信任 CA。
+# 多账号使用方法：打开获取 token 开关，登录账号后点击「我的」页面
+# 自动抓 token；⚠️不要从 app 里面直接退出登录，卸载 app 重新安装，
+# 登录另一个需要签到的账号，以此类推。之后每天按定时参数自动签到
+# （cron 仅在 Stash VPN 连接时运行）。参数在覆写详情「参数」里改。
+# 注意：不要与 Surge 版 PingMe 模块、Loon 原插件同时启用（同一时间
+# 只有一个 VPN 在跑，但多处启用会重复签到、重复通知）。
+name: 'PingMe&WeTalk'
+desc: '💬 PingMe 跟 WeTalk 每日签到，支持多账号。打开获取 token 开关登录账号、点「我的」页面自动抓 token（勿在 app 内退出登录，换账号请卸载重装）。policy 参数请改为包含所有节点的 round-robin 策略组名。参数在覆写详情「参数」里编辑。'
+author: '怎么肥事[luckyday]（原版）/ Stash 转换'
+homepage: 'https://axhani.pages.dev/refs/heads/main/Loon/Plugin/PingMe.plugin'
+icon: 'https://raw.githubusercontent.com/axhani/icon/refs/heads/main/pingme&wetalk.png'
+category: '签到'
+date: '2027-01-01'
+version: '1.0.0'
+
+arguments-version: 1
+arguments:
+  pm_task:
+    type: switch
+    title: 'PingMe 任务'
+    description: '开：每天按 PM 定时自动签到（默认）；关：cron 触发后直接结束。'
+    default: true
+  wt_task:
+    type: switch
+    title: 'WeTalk 任务'
+    description: '开：每天按 WT 定时自动签到（默认）；关：cron 触发后直接结束。'
+    default: true
+  pm_token:
+    type: switch
+    title: "PM token 抓取"
+    description: '开：打开 PingMe「我的」页面自动抓 token（默认）；关：捕获脚本直接放行。'
+    default: true
+  wt_token:
+    type: switch
+    title: "WT token 抓取"
+    description: '开：打开 WeTalk「我的」页面自动抓 token（默认）；关：捕获脚本直接放行。'
+    default: true
+  pm_cron:
+    type: input
+    title: 'PM 定时 cron'
+    description: 'cron 表达式（分 时 日 月 周），默认 0 8,20 * * * = 每天 08:00 与 20:00（同上游，逗号列表需 Stash 5.1+）。'
+    default: '0 8,20 * * *'
+  wt_cron:
+    type: input
+    title: 'WT 定时 cron'
+    description: 'cron 表达式（分 时 日 月 周），默认 30 8,20 * * * = 每天 08:30 与 20:30（同上游，逗号列表需 Stash 5.1+）。'
+    default: '30 8,20 * * *'
+  policy:
+    type: input
+    title: '分流策略组'
+    description: 'api.pingmeapp.net 走的策略组名，须与主配置 proxy-groups 一字不差；请改成包含所有节点的 round-robin（负载均衡）组，默认 DIRECT。'
+    default: 'DIRECT'
+
+rules:
+  - 'DOMAIN,api.pingmeapp.net,${args.policy}'
+
+http:
+  mitm:
+    - 'api.pingmeapp.net'
+    - 'api.wetalkapp.com'
+  script:
+    - match: '^https:\/\/api\.pingmeapp\.net\/app\/queryBalanceAndBonus'
+      name: 'pingme-checkin'
+      type: request
+      require-body: true
+      timeout: 300
+      argument: 'enable=${args.pm_token}'
+    - match: '^https:\/\/api\.wetalkapp\.com\/app\/queryBalanceAndBonus'
+      name: 'wetalk-checkin'
+      type: request
+      require-body: true
+      timeout: 300
+      argument: 'enable=${args.wt_token}'
+
+cron:
+  script:
+    - name: 'pingme-checkin'
+      cron: '${args.pm_cron}'
+      timeout: 600
+      argument: 'enable=${args.pm_task}'
+    - name: 'wetalk-checkin'
+      cron: '${args.wt_cron}'
+      timeout: 600
+      argument: 'enable=${args.wt_task}'
+
+script-providers:
+  pingme-checkin:
+    url: 'https://raw.githubusercontent.com/xietudou/Loon/main/PingMe-Stash.js'
+    interval: 86400
+  wetalk-checkin:
+    url: 'https://raw.githubusercontent.com/xietudou/Loon/main/WeTalk-Stash.js'
+    interval: 86400
