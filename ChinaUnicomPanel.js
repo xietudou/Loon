@@ -61,6 +61,8 @@ function parseDetailFlow(body) {
   let gR = 0, gT = 0, gU = 0, dR = 0, dT = 0, dU = 0;
   let percent = null;
   let voiceRemain = null;
+  let voiceTotal = null;
+  let voiceUsed = null;
   let smsRemain = null;
 
   for (const key of Object.keys(FLOW_CONTAINERS)) {
@@ -88,7 +90,18 @@ function parseDetailFlow(body) {
 
   for (const res of Array.isArray(body.resources) ? body.resources : []) {
     const type = String((res && res.type) || '').toLowerCase();
-    if (type === 'voice' && voiceRemain == null) voiceRemain = num(res.remainResource);
+    if (type === 'voice' && voiceRemain == null) {
+      voiceRemain = num(res.remainResource);
+      // 本地定制（2027-01-01）：明细若带语音总量/已用一并抓下，字段名容错
+      const pick = (keys) => {
+        for (const k of keys) {
+          if (res[k] !== undefined && res[k] !== null && res[k] !== '') return num(res[k]);
+        }
+        return null;
+      };
+      voiceTotal = pick(['totalResource', 'resourceTotal', 'total', 'sumResource', 'voiceTotal']);
+      voiceUsed = pick(['usedResource', 'useResource', 'used', 'consumeResource', 'voiceUsed']);
+    }
     if (type === 'smslist' && smsRemain == null) smsRemain = num(res.remainResource);
   }
 
@@ -112,6 +125,8 @@ function parseDetailFlow(body) {
     general: { usedMB: gU, remainMB: gR, totalMB: gT },
     directional,
     voiceRemain,
+    voiceTotal,
+    voiceUsed,
     smsRemain,
   };
 }
@@ -663,6 +678,9 @@ function buildDataSource(ctx, parsed, raw, captureDuration) {
   const flowUsedRaw = numericResourceValue(flowResource, ['flowUsed', 'flowUserd', 'usedFlow', 'used', 'usedValue', 'consumeValue', 'usedResource']);
   const voiceTotal = numericResourceValue(voiceResource, ['voiceTotal', 'voiceAll', 'totalVoice', 'total', 'totalValue', 'resourceTotal', 'sumValue']);
   const voiceUsed = numericResourceValue(voiceResource, ['voiceUsed', 'usedVoice', 'voiceUserd', 'used', 'usedValue', 'consumeValue', 'usedResource']);
+  // 本地定制（2027-01-01）：明确的剩余字段优先于 voicePersent（大球口径的剩余值）
+  const voiceRemainField = numericResourceValue(voiceResource, ['voiceRemain', 'remainVoice', 'remain', 'remainValue', 'remainResource']);
+  const voiceRemain = voiceRemainField != null ? voiceRemainField : Number(parsed.voice.value);
 
   const unit = String(parsed.flow.unit || 'MB').toUpperCase();
   const flowToKB = n => {
@@ -682,7 +700,7 @@ function buildDataSource(ctx, parsed, raw, captureDuration) {
     stale: false,
     fee: { title: '剩余话费', number: Number(parsed.fee.value).toFixed(2), unit: '元' },
     flow: { title: '剩余流量', number: flowDisplay.number, unit: flowDisplay.unit },
-    voice: { title: '剩余语音', number: String(parsed.voice.value), unit: parsed.voice.unit || '分钟' },
+    voice: { title: '剩余语音', number: String(voiceRemain), unit: parsed.voice.unit || '分钟' },
     updatedAt: Date.now(),
     captureDuration: captureDuration || '',
     history,
@@ -691,8 +709,8 @@ function buildDataSource(ctx, parsed, raw, captureDuration) {
       percent: calcPlanPercent(totalKB, usedKB, remainKB),
       totalPath: flowTotalRaw == null ? null : 'flowResource',
       usedPath: flowUsedRaw == null ? null : 'flowResource',
-      voiceTotal, voiceUsed, voiceRemain: Number(parsed.voice.value),
-      voicePercent: calcPlanPercent(voiceTotal, voiceUsed, Number(parsed.voice.value)),
+      voiceTotal, voiceUsed, voiceRemain,
+      voicePercent: calcPlanPercent(voiceTotal, voiceUsed, voiceRemain),
     },
   };
   return { ds, flowDisplay };
@@ -1014,6 +1032,34 @@ function _safeN(v) {
   return Number.isFinite(n) ? n : 0;
 }
 
+function _safeNOrNull(v) {
+  if (v === undefined || v === null || v === '') return null;
+  const n = Number(v);
+  return Number.isFinite(n) ? n : null;
+}
+
+// 本地定制（2027-01-01）：联通通话余量修复。
+// 大球接口通常只给剩余语音（voicePersent），已用/总量字段常缺失；
+// 旧逻辑把缺失填 0，显示已用时变成「已用语音 0 分钟」、剩余占比恒 0。
+// 这里三值互相推导（总量=已用+剩余等），取不到已用时回落显示剩余，
+// 取不到总量时仍显示剩余值本身（进度条无比例），都缺失显示 --。
+function deriveVoice(total, used, remain, showUsedVoice) {
+  let t = _safeNOrNull(total), u = _safeNOrNull(used), r = _safeNOrNull(remain);
+  if (t == null && u != null && r != null) t = u + r;
+  if (u == null && t != null && r != null) u = Math.max(0, t - r);
+  if (r == null && t != null && u != null) r = Math.max(0, t - u);
+  const showUsed = Boolean(showUsedVoice) && u != null;
+  return {
+    title: showUsed ? '已用语音' : '剩余语音',
+    number: showUsed ? String(Math.round(u)) : (r != null ? String(Math.round(r)) : '--'),
+    unit: '分钟',
+    percent: (t != null && t > 0 && r != null) ? Math.max(0, Math.min(1, r / t)) : 0,
+    color: '#30D158',
+    total: (t != null && t > 0) ? { number: String(Math.round(t)), unit: '分钟' } : null,
+    raw: { total: t, used: u, remain: r },
+  };
+}
+
 function buildUnicomCMDataSource(ctx, uDs, fromCache, authFailed) {
   const showGeneral = ctx.env.CU_SHOW_GENERAL_FLOW !== 'false';
   const showDirectional = ctx.env.CU_SHOW_DIRECTIONAL_FLOW !== 'false';
@@ -1078,16 +1124,14 @@ function buildUnicomCMDataSource(ctx, uDs, fromCache, authFailed) {
     otherFlow = { title: '其他流量', number: oFmt.number, unit: oFmt.unit, percent: frac(dRemain, dTotal), color: '#5AC8FA' };
   }
 
-  // 语音（分钟，总口径；percent 始终是剩余占比；明细里的 voiceRemain 更准时优先用）
-  let vTotal = _safeN(plan.voiceTotal), vUsed = _safeN(plan.voiceUsed), vRemain = _safeN(plan.voiceRemain);
-  if (fdFresh && fd.voiceRemain != null) vRemain = _safeN(fd.voiceRemain);
-  const voice = {
-    title: showUsedVoice ? '已用语音' : '剩余语音',
-    number: String(showUsedVoice ? vUsed : vRemain),
-    unit: '分钟',
-    percent: frac(vRemain, vTotal),
-    color: '#30D158',
-  };
+  // 语音（分钟；明细里的 voiceRemain 更准时优先用，总量/已用同理）
+  let vTotal = _safeNOrNull(plan.voiceTotal);
+  let vUsed = _safeNOrNull(plan.voiceUsed);
+  let vRemain = _safeNOrNull(plan.voiceRemain);
+  if (fdFresh && fd.voiceRemain != null) vRemain = _safeNOrNull(fd.voiceRemain);
+  if (fdFresh && fd.voiceTotal != null) vTotal = _safeNOrNull(fd.voiceTotal);
+  if (fdFresh && fd.voiceUsed != null) vUsed = _safeNOrNull(fd.voiceUsed);
+  const voice = deriveVoice(vTotal, vUsed, vRemain, showUsedVoice);
 
   // 话费：账户余额（unicom_account）比大球口径更准，有就用它（联通原版同款）。
   let fee = { title: '剩余话费', number: ((uDs && uDs.fee && uDs.fee.number) || '0.00'), unit: '元' };
@@ -1112,6 +1156,12 @@ function buildFromCuCache(ctx, authFailed) {
     const cmCached = ctx.storage.getJSON('cu_cm_datasource');
     if (cmCached && cmCached.flow && cmCached.flow.number !== '--') {
       cmCached.stale = authFailed ? '登录过期' : '缓存';
+      // 本地定制：缓存里的语音按当前开关重算（旧缓存可能存的是已用 0）
+      if (cmCached.voice && cmCached.voice.raw) {
+        const raw = cmCached.voice.raw;
+        cmCached.voice = deriveVoice(raw.total, raw.used, raw.remain,
+          ctx.env.CU_SHOW_USED_VOICE === 'true');
+      }
       return cmCached;
     }
   } catch (_) {}
@@ -1241,6 +1291,8 @@ function meterRow(icon, color, d) {
 }
 
 function buildPanel(title, ds, fromCache, ctx) {
+  // 本地定制（2027-01-01）：其他流量默认不显示，模块参数 show-other-traffic 打开才显示
+  const showOther = ctx.env.CU_SHOW_OTHER_TRAFFIC === 'true';
   const ins = insights(ctx, ds);
   const phone = getPhone(ctx);
   const masked = /^\d{11}$/.test(phone) ? `${phone.slice(0, 3)}****${phone.slice(-4)}` : '';
@@ -1251,8 +1303,8 @@ function buildPanel(title, ds, fromCache, ctx) {
     `${title} ${masked}`,
     `${ds.fee.title} ${feeText}${ins.lowFee ? '（话费不足）' : ''}`,
     `${ds.flow.title} ${ds.flow.number} ${ds.flow.unit}（${pctText(ds.flow.percent)}）`,
-    `${ds.otherFlow.title} ${ds.otherFlow.number} ${ds.otherFlow.unit}（${pctText(ds.otherFlow.percent)}）`,
-    `${ds.voice.title} ${ds.voice.number} 分钟（${pctText(ds.voice.percent)}）`,
+    ...(showOther ? [`${ds.otherFlow.title} ${ds.otherFlow.number} ${ds.otherFlow.unit}（${pctText(ds.otherFlow.percent)}）`] : []),
+    `${ds.voice.title} ${ds.voice.number} 分钟${ds.voice.total ? `（剩余 ${pctText(ds.voice.percent)}）` : ''}`,
     `今日已用 ${ins.todayMB != null ? fmtMB(ins.todayMB) : '--'} · 本月还剩 ${ins.daysLeft} 天${ins.dailyMB != null ? ` · 日均可用 ${fmtMB(ins.dailyMB)}` : ''}`,
     ins.forecast.text,
     `更新 ${updated}${stale}`,
@@ -1274,7 +1326,7 @@ function buildPanel(title, ds, fromCache, ctx) {
         ], frame: { maxWidth: 'infinity' } },
       ] },
       meterRow('wifi', C_FLOW, ds.flow),
-      meterRow('globe.asia.australia.fill', C_OTHER, ds.otherFlow),
+      ...(showOther ? [meterRow('globe.asia.australia.fill', C_OTHER, ds.otherFlow)] : []),
       meterRow('phone.fill', C_VOICE, ds.voice),
       ...(histVals.some((v) => v > 0) ? [
         { type: 'hstack', spacing: 8, children: [
@@ -1301,10 +1353,10 @@ function buildPanel(title, ds, fromCache, ctx) {
         tone: ins.lowFee ? 'warn' : 'neutral' },
       { id: 'flow', label: ds.flow.title, value: `${ds.flow.number} ${ds.flow.unit}`,
         subtitle: `剩余 ${pctText(ds.flow.percent)}` },
-      { id: 'other', label: ds.otherFlow.title, value: `${ds.otherFlow.number} ${ds.otherFlow.unit}`,
-        subtitle: `剩余 ${pctText(ds.otherFlow.percent)}` },
+      ...(showOther ? [{ id: 'other', label: ds.otherFlow.title, value: `${ds.otherFlow.number} ${ds.otherFlow.unit}`,
+        subtitle: `剩余 ${pctText(ds.otherFlow.percent)}` }] : []),
       { id: 'voice', label: ds.voice.title, value: `${ds.voice.number} 分钟`,
-        subtitle: `剩余 ${pctText(ds.voice.percent)}` },
+        subtitle: ds.voice.total ? `剩余 ${pctText(ds.voice.percent)}` : undefined },
       { id: 'today', label: '今日已用', value: ins.todayMB != null ? fmtMB(ins.todayMB) : '--',
         subtitle: ins.forecast.text },
       { id: 'daily', label: '日均可用', value: ins.dailyMB != null ? fmtMB(ins.dailyMB) : '--',
@@ -1363,6 +1415,7 @@ function adaptCtx(ctx) {
     CU_SHOW_DIRECTIONAL_FLOW: bool(a['show-directional-flow'], true),
     CU_SHOW_USED_FLOW: bool(a['show-used-flow'], false),
     CU_SHOW_USED_VOICE: bool(a['show-used-voice'], false),
+    CU_SHOW_OTHER_TRAFFIC: bool(a['show-other-traffic'], false),
     CM_SHOW_USED_FLOW: bool(a['show-used-flow'], false),
     CU_TITLE: String(a.title || '中国联通'),
     CM_PHONENUMBER: '',

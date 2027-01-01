@@ -10,6 +10,10 @@
 #   - 上游无远程诊断上报，脚本只与 10010 域名通信（permissions.fetch 已限定）；
 #   - 与联通签到相互独立：本模块用自己的 unicom_* 存储键抓取凭据，不读签到模块的 Cookie；
 #     MITM 主机 m.client.10010.com 等与签到可能重叠，可同开。
+# 本地定制（2027-01-01，用户要求，上游同步重转必须保留）：
+#   - 「其他流量」默认不显示，参数 show-other-traffic（显示其他流量）打开才显示行与卡片；
+#   - 通话余量修复：大球接口只给剩余语音时不再显示「已用语音 0」，总量/已用/剩余互相推导，
+#     取不到已用回落显示剩余，取不到总量仍显示剩余值。
 # 导入：Reka 工具 › 模块 › + › 从 URL 添加，粘贴本文件 raw 链接；确认 MITM 主机（需开 HTTPS 解密并信任 CA）。
 # 使用：打开「中国联通」App 余量页查询一次，或微信「中国联通」小程序进「余量查询」页查询一次，
 #       收到捕获成功通知后，首页/工具页脚本面板与桌面小组件自动显示话费/流量/语音。
@@ -24,7 +28,7 @@ meta:
     zh-Hans: 中国联通面板
     en: China Unicom Panel
   description: 话费、通用/定向流量、语音余量、今日已用、日均可用与用完预测；打开联通 App 或微信小程序查询一次自动抓取凭据，无 App 凭据时原样重放小程序请求取数。
-  version: 1.0.0
+  version: 1.0.1
   author: moyuzaime + Hark（Egern 版）/ 豆包转换
   homepage: https://github.com/Aswoth/Egern--Widget
   icon: antenna.radiowaves.left.and.right
@@ -79,7 +83,12 @@ arguments:
     type: bool
     default: false
     label: 显示已用语音
-    description: 开：语音显示已用；关：显示剩余（默认）
+    description: 开：语音显示已用（取不到已用时自动回落显示剩余）；关：显示剩余（默认）
+  show-other-traffic:
+    type: bool
+    default: false
+    label: 显示其他流量
+    description: 开：面板与桌面卡片显示「其他流量」一行；关：不显示（默认）
   title:
     type: string
     default: 中国联通
@@ -102,7 +111,7 @@ rules:
 script-sources:
   cu:
     url: https://raw.githubusercontent.com/xietudou/Loon/main/ChinaUnicomPanel.js
-    sha256: 9292b3b80f3fb5d6d97665b1877f29c56b7521f875127de9b8e2a85f5329331e
+    sha256: 0a6df792b29eb1e219b1c981caf63af24934abd95f07a7635e361514bf5fdecc
     interval: 86400
 
 scripts:

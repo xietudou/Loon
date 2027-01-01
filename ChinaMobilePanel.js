@@ -1022,6 +1022,8 @@ function meterRow(icon, color, d) {
 }
 
 function buildPanel(title, ds, fromCache, ctx) {
+  // 本地定制（2027-01-01）：其他流量默认不显示，模块参数 show-other-traffic 打开才显示
+  const showOther = ctx.env.CM_SHOW_OTHER_TRAFFIC === 'true';
   const ins = insights(ctx, ds);
   const phone = getPhone(ctx);
   const masked = /^\d{11}$/.test(phone) ? `${phone.slice(0, 3)}****${phone.slice(-4)}` : '';
@@ -1032,7 +1034,7 @@ function buildPanel(title, ds, fromCache, ctx) {
     `${title} ${masked}`,
     `剩余话费 ${feeText}${ins.lowFee ? '（话费不足）' : ''}`,
     `${ds.flow.title} ${ds.flow.number} ${ds.flow.unit}（${pctText(ds.flow.percent)}）`,
-    `其他流量 ${ds.otherFlow.number} ${ds.otherFlow.unit}（${pctText(ds.otherFlow.percent)}）`,
+    ...(showOther ? [`其他流量 ${ds.otherFlow.number} ${ds.otherFlow.unit}（${pctText(ds.otherFlow.percent)}）`] : []),
     `剩余语音 ${ds.voice.number} 分钟（${pctText(ds.voice.percent)}）`,
     `今日已用 ${ins.todayMB != null ? fmtMB(ins.todayMB) : '--'} · 本月还剩 ${ins.daysLeft} 天${ins.dailyMB != null ? ` · 日均可用 ${fmtMB(ins.dailyMB)}` : ''}`,
     ins.forecast.text,
@@ -1055,7 +1057,7 @@ function buildPanel(title, ds, fromCache, ctx) {
         ], frame: { maxWidth: 'infinity' } },
       ] },
       meterRow('wifi', C_FLOW, ds.flow),
-      meterRow('globe.asia.australia.fill', C_OTHER, ds.otherFlow),
+      ...(showOther ? [meterRow('globe.asia.australia.fill', C_OTHER, ds.otherFlow)] : []),
       meterRow('phone.fill', C_VOICE, ds.voice),
       ...(histVals.some((v) => v > 0) ? [
         { type: 'hstack', spacing: 8, children: [
@@ -1085,8 +1087,8 @@ function buildPanel(title, ds, fromCache, ctx) {
         tone: ins.lowFee ? 'warn' : 'neutral' },
       { id: 'flow', label: ds.flow.title, value: `${ds.flow.number} ${ds.flow.unit}`,
         subtitle: `剩余 ${pctText(ds.flow.percent)}` },
-      { id: 'other', label: '其他流量', value: `${ds.otherFlow.number} ${ds.otherFlow.unit}`,
-        subtitle: `剩余 ${pctText(ds.otherFlow.percent)}` },
+      ...(showOther ? [{ id: 'other', label: '其他流量', value: `${ds.otherFlow.number} ${ds.otherFlow.unit}`,
+        subtitle: `剩余 ${pctText(ds.otherFlow.percent)}` }] : []),
       { id: 'voice', label: '剩余语音', value: `${ds.voice.number} 分钟`,
         subtitle: `剩余 ${pctText(ds.voice.percent)}` },
       { id: 'today', label: '今日已用', value: ins.todayMB != null ? fmtMB(ins.todayMB) : '--',
@@ -1170,6 +1172,7 @@ function adaptCtx(ctx) {
     CM_CAPTURE: a.capture === false ? 'false' : 'true',
     CM_CAPTURE_NOTIFY: a['capture-notify'] === true ? 'true' : 'false',
     CM_SHOW_USED_FLOW: a['show-used-flow'] === true ? 'true' : 'false',
+    CM_SHOW_OTHER_TRAFFIC: a['show-other-traffic'] === true ? 'true' : 'false',
     CM_TITLE: String(a.title || '中国移动'),
     CM_DEBUG: a.debug === true ? 'true' : 'false',
     CM_KEEPALIVE: a.keepalive === true ? 'true' : 'false',
