@@ -1,0 +1,318 @@
+# 中国移动净化 (Egern 版)
+# 来源: TomCatXue/MyCookieCenter loon/ChinaMobile.plugin v1.0.21 (2026-12-05, commit 0d8dfeff)
+#       核心脚本 scripts/cmcc/remove_ads.js v1.1.7 (?v=978fc34a, commit 156c6930)
+# 转换说明:
+#   - 纯净化插件: 无签到、无 Cookie 抓取、无面板、无 cron (源插件本身就没有)。
+#   - 31 个开关全保留为 env_schema (模块设置页可调, 默认值同上游:
+#     前 7 个默认开, 其余默认关; 未设置的开关走脚本内上游默认值)。
+#     网龄 HideTopAge 默认关, 与你此前 Qx 版一致。
+#   - 17 条 REJECT 规则、3 条请求重写 (reject-200 / reject-dict)、8 条响应脚本、MITM 8 主机全量保留。
+#   - Egern 无 Loon 的 $crypto: 脚本 ChinaMobile-Egern.js 内置纯 JS AES-128-CBC 垫片,
+#     上游净化逻辑原样运行; 开关经 env 传入全部脚本 (Loon 版每条只传子集,
+#     本版你关掉的开关在所有接口都生效, 其余行为一致)。
+#   - 规则全是 REJECT, 无需改策略组名。
+# 导入: Egern 工具 > 模块 > 添加模块, 粘贴本文件 raw 链接; 启用 MITM 并信任 CA。
+# 注意: 不要与 Loon/Reka/Stash 里的中国移动净化同时启用 (同一时间只有一个 VPN, 切换时注意别叠加);
+#       与移动签到/面板功能不重叠, 可共存。支付时按上游说明关闭 VPN 完成付款。
+
+name: "中国移动净化"
+description: "净化开屏、首页轮播、专区横幅、钱包营销浮层与「我的」弹窗。"
+author: "TomCatXue 等 (Egern 转换)"
+homepage: "https://github.com/TomCatXue/MyCookieCenter"
+icon: "https://raw.githubusercontent.com/TomCatXue/MyCookieCenter/refs/heads/main/icons/10086.jpg"
+open_url: "https://apps.apple.com/app/id583700738"
+
+env_schema:
+  HideCarousel:
+    name: '[轮播] 彻底移除轮播图'
+    description: '移除首页与各专区横幅轮播图组件及四大落地推广（办宽带/智盒/摄像头/融合套餐），使其彻底消失而非仅阻断跳转'
+    default_value: "true"
+    options: ["true", "false"]
+  HomeBasicClean:
+    name: '[首页] 基础净化'
+    description: '清理首页瀑布流、推荐位与活动广告'
+    default_value: "true"
+    options: ["true", "false"]
+  ServicePageClean:
+    name: '[专区] 专区横幅净化'
+    description: '清理话费/余量等业务专区横幅推广'
+    default_value: "true"
+    options: ["true", "false"]
+  WalletClean:
+    name: '[钱包] 充话费与钱包净化'
+    description: '清理我的钱包中营销横幅、猜你喜欢、浮层、营销弹窗以及「借钱」「优享会员」卡片'
+    default_value: "true"
+    options: ["true", "false"]
+  DiscoverClean:
+    name: '[发现] 发现页短视频与文章净化'
+    description: '清空发现页短视频信息流、大轮播图与新闻资讯模块'
+    default_value: "true"
+    options: ["true", "false"]
+  SmartPageClean:
+    name: '[智能] 智能专区浮层净化'
+    description: '清理智能专区与爱家画布中的悬浮窗、营销弹窗与排行榜大图'
+    default_value: "true"
+    options: ["true", "false"]
+  AggregationAdClean:
+    name: '[弹窗] 营销弹窗净化'
+    description: '清理开屏营销弹窗、抽屉广告与营销 Toast，保留账单、业务提醒和版本切换提示'
+    default_value: "true"
+    options: ["true", "false"]
+  HideTopFamily:
+    name: '[首页] 隐藏-爱家'
+    description: '隐藏首页顶部 Tab「爱家」'
+    default_value: "false"
+    options: ["true", "false"]
+  HideTopAge:
+    name: '[首页] 隐藏-网龄'
+    description: '隐藏首页顶部 Tab「网龄」'
+    default_value: "false"
+    options: ["true", "false"]
+  HideTopPhone:
+    name: '[首页] 隐藏-手机'
+    description: '隐藏首页顶部 Tab「手机」'
+    default_value: "false"
+    options: ["true", "false"]
+  HideTopNearby:
+    name: '[首页] 隐藏-附近厅'
+    description: '隐藏首页顶部 Tab「附近厅」'
+    default_value: "false"
+    options: ["true", "false"]
+  HideTopAI:
+    name: '[首页] 隐藏-AI尝鲜'
+    description: '隐藏首页顶部 Tab「AI 尝鲜」'
+    default_value: "false"
+    options: ["true", "false"]
+  HideTopEnterprise:
+    name: '[首页] 隐藏-政企'
+    description: '隐藏首页顶部 Tab「政企」'
+    default_value: "false"
+    options: ["true", "false"]
+  HideMyHeaderEntry:
+    name: '[我的] 隐藏-标题栏服务入口'
+    description: '隐藏「我的」标题栏服务入口（areaId 20230720006）'
+    default_value: "false"
+    options: ["true", "false"]
+  HideMyCheckIn:
+    name: '[我的] 隐藏-签到浮窗'
+    description: '隐藏「我的」签到浮窗（areaId 20230721008）'
+    default_value: "false"
+    options: ["true", "false"]
+  HideMyServices:
+    name: '[我的] 隐藏-我的服务'
+    description: '隐藏「我的」我的服务卡片（areaId 20230721018 / 20260104006）'
+    default_value: "false"
+    options: ["true", "false"]
+  HideMyFamilyCube:
+    name: '[我的] 隐藏-我的家庭'
+    description: '隐藏「我的」我的家庭卡片（areaId 20240708002 / 20240429006）'
+    default_value: "false"
+    options: ["true", "false"]
+  HideMyDevicesCube:
+    name: '[我的] 隐藏-我的设备'
+    description: '隐藏「我的」我的设备卡片（areaId 20251024002 / 20251016004）'
+    default_value: "false"
+    options: ["true", "false"]
+  HideMyMiniProgram:
+    name: '[我的] 隐藏-我的账户'
+    description: '隐藏「我的」我的账户（areaId 20231017002）'
+    default_value: "false"
+    options: ["true", "false"]
+  HideMyDigitalHuman:
+    name: '[我的] 隐藏-AI智能助理'
+    description: '隐藏「我的」AI 智能助理（areaId 20230721020）'
+    default_value: "false"
+    options: ["true", "false"]
+  HideMySelections:
+    name: '[我的] 隐藏-我的优选'
+    description: '隐藏「我的」我的优选（areaId 20230721030）'
+    default_value: "false"
+    options: ["true", "false"]
+  HideMyGroup:
+    name: '[我的] 隐藏-我的集团'
+    description: '隐藏「我的」我的集团（areaId 20230721036）'
+    default_value: "false"
+    options: ["true", "false"]
+  HideMyRingtone:
+    name: '[我的] 隐藏-我的彩铃'
+    description: '隐藏「我的」我的彩铃（areaId 20251230002）'
+    default_value: "false"
+    options: ["true", "false"]
+  HideMyCloudDrive:
+    name: '[我的] 隐藏-我的云盘'
+    description: '隐藏「我的」我的云盘（areaId 20240624002）'
+    default_value: "false"
+    options: ["true", "false"]
+  HideMyToolbox:
+    name: '[我的] 隐藏-百宝箱'
+    description: '隐藏「我的」百宝箱（areaId 20230721044）'
+    default_value: "false"
+    options: ["true", "false"]
+  HideMyLifeServices:
+    name: '[我的] 隐藏-生活服务'
+    description: '隐藏「我的」生活服务（areaId 20230928004 / 20240528002）'
+    default_value: "false"
+    options: ["true", "false"]
+  HideMySpecialServices:
+    name: '[我的] 隐藏-特色业务'
+    description: '隐藏「我的」特色业务卡片（areaId 20230721040）'
+    default_value: "false"
+    options: ["true", "false"]
+  HideMyVideo:
+    name: '[我的] 隐藏-我的视频'
+    description: '隐藏「我的」我的视频（areaId 20260423002）'
+    default_value: "false"
+    options: ["true", "false"]
+  HideMyExclusiveServices:
+    name: '[我的] 隐藏-我的专属服务'
+    description: '隐藏「我的」我的专属服务（areaId 20260508004）'
+    default_value: "false"
+    options: ["true", "false"]
+  HideMyNewCall:
+    name: '[我的] 隐藏-新通话'
+    description: '隐藏「我的」新通话卡片（areaId 20260610004）'
+    default_value: "false"
+    options: ["true", "false"]
+  HideBottomVideo:
+    name: '[底栏] 隐藏-视频/娱乐/探索'
+    description: '隐藏底栏「视频 / 探索 / 娱乐」（导航 id CT00115 / CT00108 / CT00032，同一页的三种叫法）。能整条删就删；若删除会让槽位断裂则自动改为保留槽位仅清空点击目标，两种情况都不会让底栏错位'
+    default_value: "false"
+    options: ["true", "false"]
+
+rules:
+  - domain_suffix:
+      match: cmicapm.com
+      policy: REJECT
+  - domain_suffix:
+      match: dc.cmicapm.com
+      policy: REJECT
+  - domain_suffix:
+      match: jiguang.coc.10086.cn
+      policy: REJECT
+  - domain_suffix:
+      match: uba.cmft.com.cn
+      policy: REJECT
+  - domain_suffix:
+      match: yxfk.market.chinamobile.com
+      policy: REJECT
+  - domain_suffix:
+      match: uem.migu.cn
+      policy: REJECT
+  - domain_suffix:
+      match: da.mmarket.com
+      policy: REJECT
+  - domain_suffix:
+      match: dfp.cmft.com.cn
+      policy: REJECT
+  - domain_suffix:
+      match: mtm.online-cmcc.cn
+      policy: REJECT
+  - domain:
+      match: ad.mcloud.139.com
+      policy: REJECT
+  - domain_suffix:
+      match: gdt.qq.com
+      policy: REJECT
+  - domain_suffix:
+      match: e.qq.com
+      policy: REJECT
+  - domain_suffix:
+      match: pangolin-sdk-toutiao.com
+      policy: REJECT
+  - domain_suffix:
+      match: pglstatp-toutiao.com
+      policy: REJECT
+  - domain_suffix:
+      match: bytegoofy.com
+      policy: REJECT
+  - domain:
+      match: cfgc.zztfly.com
+      policy: REJECT
+  - domain:
+      match: cfgc.flysleep.cn
+      policy: REJECT
+
+url_rewrites:
+  - match: '(?i)^https?://(?:client\.app\.coc|app)\.10086\.cn/biz-orange/(?:DN|DA)/(?:explorePage/.*|emotionMarket)(?:\?.*)?$'
+    location: "http://reject-200/"
+  - match: '(?i)^https?://client\.app\.coc\.10086\.cn/biz-orange/(?:DN/(?:dropsAdver.*|homepagePopup/getSortInfo|homePage/getPopupInfo|detainment/.*)|DH/(?:detainment/.*|facePopup/.*|livePopup/.*)|DA/liveSuspension/getPageCode)(?:\?.*)?$'
+    location: "http://reject-dict/"
+  - match: '(?i)^https?://app\.jf\.10086\.cn/cmcc-h5-shop/cms/(?:advertisePosition|advertisePage|globalIcon)(?:\?.*)?$'
+    location: "http://reject-dict/"
+
+mitm:
+  hostnames:
+    - "client.app.coc.10086.cn"
+    - "h.app.coc.10086.cn"
+    - "app.10086.cn"
+    - "ad.mcloud.139.com"
+    - "app.jf.10086.cn"
+    - "p.10086.cn"
+    - "display-sc.miguvideo.com"
+    - "res.coc.10086.cn"
+
+scriptings:
+  - http_response:
+      name: '[中国移动]页面与轮播净化'
+      match: '(?i)^https://(?:client\.app\.coc\.10086\.cn/biz-orange/(?:DN/(?:homePage/getTopAreaList|myPageNew/getMyPageNew|multipleInterfaces/aggregationData|init/(?:getNavigation|startInit)|searchWord/getSearchWordInfo|titleBar/getIcon)|DH/toast/august/getToast|DA/baseServiceFunction/getAdverList)|h\.app\.coc\.10086\.cn/biz-orange/(?:DA/baseServiceFunction/getAdverList|DH/MyPage/getFamilyCube))(?:\?.*)?$'
+      script_url: "https://raw.githubusercontent.com/xietudou/Loon/main/ChinaMobile-Egern.js"
+      update_interval: 86400
+      timeout: 10
+      body_required: true
+      max_size: 2097152
+  - http_response:
+      name: '[中国移动]底栏净化'
+      match: '(?i)^https://client\.app\.coc\.10086\.cn/biz-orange/DN/bottomNavigationService/getNavigationInfo(?:\?.*)?$'
+      script_url: "https://raw.githubusercontent.com/xietudou/Loon/main/ChinaMobile-Egern.js"
+      update_interval: 86400
+      timeout: 10
+      body_required: true
+      max_size: 2097152
+  - http_response:
+      name: '[中国移动]消息与卡券横幅净化'
+      match: '(?i)^https://h\.app\.coc\.10086\.cn/biz-orange/DH/(?:message_query/message/query/list|myCardVoucher/getBannerList)(?:\?.*)?$'
+      script_url: "https://raw.githubusercontent.com/xietudou/Loon/main/ChinaMobile-Egern.js"
+      update_interval: 86400
+      timeout: 10
+      body_required: true
+      max_size: 2097152
+  - http_response:
+      name: '[中国移动]横幅看板净化'
+      match: '(?i)^https://app\.10086\.cn/biz-orange/DA/commonBoard/getCommonBoard(?:\?.*)?$'
+      script_url: "https://raw.githubusercontent.com/xietudou/Loon/main/ChinaMobile-Egern.js"
+      update_interval: 86400
+      timeout: 10
+      body_required: true
+      max_size: 2097152
+  - http_response:
+      name: '[中国移动]我的钱包与充话费净化'
+      match: '(?i)^https://app\.jf\.10086\.cn/cmcc-h5-shop/(?:cms/(?:contents|yourFavorite)|hePay/all)(?:\?.*)?$'
+      script_url: "https://raw.githubusercontent.com/xietudou/Loon/main/ChinaMobile-Egern.js"
+      update_interval: 86400
+      timeout: 10
+      body_required: true
+      max_size: 2097152
+  - http_response:
+      name: '[中国移动]和包钱包营销净化'
+      match: '(?i)^https://p\.10086\.cn/waph5/hebaoPay/hbpayIndex(?:\?|$)'
+      script_url: "https://raw.githubusercontent.com/xietudou/Loon/main/ChinaMobile-Egern.js"
+      update_interval: 86400
+      timeout: 10
+      body_required: true
+      max_size: 2097152
+  - http_response:
+      name: '[中国移动]发现页视频与文章净化'
+      match: '(?i)^https?://display-sc\.miguvideo\.com/display/v3/static(?:/.*)?$'
+      script_url: "https://raw.githubusercontent.com/xietudou/Loon/main/ChinaMobile-Egern.js"
+      update_interval: 86400
+      timeout: 10
+      body_required: true
+      max_size: 2097152
+  - http_response:
+      name: '[中国移动]智能专区与爱家画布净化'
+      match: '(?i)^https://res\.coc\.10086\.cn/res/cdn/coc1/fixedPath/production\.rightsmarket-h5-canvas\.online\.layout\..*\.json(?:\?.*)?$'
+      script_url: "https://raw.githubusercontent.com/xietudou/Loon/main/ChinaMobile-Egern.js"
+      update_interval: 86400
+      timeout: 10
+      body_required: true
+      max_size: 2097152
