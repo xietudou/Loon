@@ -1,0 +1,126 @@
+# 中国移动面板（Reka 版）
+# 来源：Egern 小组件模块 china-mobile-hark-merged-glass（Aswoth/Egern--Widget，Hark 融合版·透明版）
+#   https://egern.pages.dev/modules/Aswoth/Egern--Widget/yaml/china-mobile-hark-merged-glass.yaml
+# 转换说明：
+#   - 数据层/登录捕获/Cookie 刷新/20 分钟保活原样保留，经 reka/1 适配层运行（脚本 ChinaMobilePanel.js，同仓库）；
+#   - Egern 液态玻璃 Widget DSL 改为 Reka 原生面板 view + cards（frost 半透明近似毛玻璃，
+#     桌面「Module Panels」小组件显示 cards）；原 glass/classic 样式与 dash/ios 版式开关不再提供；
+#   - 上游脚本的远程诊断上报已移除，脚本只与 10086 域名通信（permissions.fetch 已限定）；
+#   - 与已有「中国移动签到」本地模块相互独立：本模块用自己的登录参数捕获（cm_* 存储键），
+#     不读签到模块的 Cookie；两者 MITM 主机有重叠（client.app.coc.10086.cn），可同开。
+# 导入：Reka 工具 › 模块 › + › 从 URL 添加，粘贴本文件 raw 链接；确认 MITM 主机（需开 HTTPS 解密并信任 CA）。
+# 使用：模块参数填手机号 → 打开「中国移动」App 用短信验证码登录一次（建议关指纹/面容登录），
+#       收到「登录参数捕获成功」通知后，首页/工具页脚本面板与桌面小组件自动显示话费/流量/语音。
+
+schema-version: 1
+kind: module
+
+meta:
+  id: xietudou.china-mobile-panel
+  name:
+    zh-Hans: 中国移动面板
+    en: China Mobile Panel
+  description: 剩余话费、流量/其他流量/语音仪表、近 7 天流量柱状、今日已用、日均可用与用完预测；短信验证码登录一次自动捕获参数，每 20 分钟保活。
+  version: 1.0.0
+  author: Hark（Egern 版）/ 豆包转换
+  homepage: https://github.com/Aswoth/Egern--Widget
+  icon: antenna.radiowaves.left.and.right
+  category: panel
+  tags: [china-mobile, widget, panel]
+  platforms: [ios, macos]
+
+permissions:
+  fetch:
+    - app.10086.cn
+    - client.app.coc.10086.cn
+    - 10086.online-cmcc.cn
+  notify: true
+
+arguments:
+  phone:
+    type: string
+    label: 手机号
+    description: 11 位移动手机号；不填则用已保存的号码
+    pattern: "^1\\d{10}$"
+  capture:
+    type: bool
+    default: true
+    label: 抓取登录信息
+    description: 打开「中国移动」App 时自动更新登录信息。关掉后不再抓取，登录过期也不会自动恢复
+  capture-notify:
+    type: bool
+    default: false
+    label: 每次抓取都通知
+    description: 默认关：只在第一次抓到或登录过期恢复时通知
+  show-used-flow:
+    type: bool
+    default: false
+    label: 显示已用流量
+    description: 开：流量显示已用；关：显示剩余（默认）
+  title:
+    type: string
+    default: 中国移动
+    label: 面板标题
+  debug:
+    type: bool
+    default: false
+    label: 调试信息
+    description: 面板上显示查询结构调试信息
+
+mitm:
+  hostnames:
+    - client.app.coc.10086.cn
+    - 10086.online-cmcc.cn
+
+rules:
+  - DOMAIN-SUFFIX, 10086.cn, direct
+  - DOMAIN-SUFFIX, online-cmcc.cn, direct
+
+script-sources:
+  cm:
+    url: https://raw.githubusercontent.com/xietudou/Loon/main/ChinaMobilePanel.js
+    sha256: 51139305cbc032b83c92aa9a350e98b817d19100370403627a684bc89c4315d5
+    interval: 86400
+
+scripts:
+  - id: cm-panel
+    name: 中国移动面板
+    on: panel
+    api: reka/1
+    source: cm
+    timeout: 30
+  - id: cm-keepalive
+    name: 中国移动保活
+    on: cron
+    api: reka/1
+    cron: "*/20 * * * *"
+    source: cm
+    timeout: 30
+  - id: cm-capture
+    name: 中国移动登录捕获
+    on: http-request
+    api: reka/1
+    match:
+      host: [client.app.coc.10086.cn, 10086.online-cmcc.cn]
+    body: text
+    source: cm
+    timeout: 15
+    enabled: $arg.capture
+  - id: cm-cookie
+    name: 中国移动 Cookie 捕获
+    on: http-response
+    api: reka/1
+    match:
+      host: [client.app.coc.10086.cn, 10086.online-cmcc.cn]
+    source: cm
+    timeout: 15
+    enabled: $arg.capture
+
+panels:
+  - id: china-mobile
+    title: 中国移动
+    content: 点按刷新话费与流量
+    icon: antenna.radiowaves.left.and.right
+    tone: neutral
+    script: cm-panel
+    interval: 1800
