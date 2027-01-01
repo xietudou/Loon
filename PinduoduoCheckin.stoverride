@@ -1,0 +1,87 @@
+# 拼多多打卡（自动获取 CK）— Stash 覆写
+# 来源：mickeu/surge 拼多多打卡.sgmodule（commit 815ab9c，2026-12-19），
+#       原版 TG@ZenMoFiShi QX pdddk.js，mickeu Surge 移植。
+# 转换说明：5 个参数全部保留为覆写参数（cron/notify/skip_draw/dry_run/
+# cookie_enabled，默认值同上游）；MITM 3 主机、抓 CK 脚本 3 条、cron 打卡
+# 1 条全量保留；脚本直接引用上游远程 pdddk.js（自带 QX→Surge 兼容层，
+# Stash 的 $persistentStore/$notification/$httpClient/$done/$request 与之对齐，
+# 上游更新自动跟随）。唯一降级：Surge 的 wake-system=1（唤醒系统）在
+# Stash 无对应字段，去掉——Stash 未运行/设备休眠时 cron 可能延迟执行。
+# 导入：Stash 覆写 › 从 URL 添加，粘贴 raw 链接；需开 MITM 并信任 CA。
+# 首次使用：打开拼多多 → 百亿补贴会员打卡页一次，自动抓 CK；之后每天
+# 按 cron 参数（默认 08:18）自动打卡。参数在覆写详情「参数」里改。
+# 注意：不要与已有的拼多多打卡（Surge/QX 版或其他覆写）同时启用，
+# 会重复抓 CK、重复打卡通知。
+name: '拼多多打卡（自动获取 CK）'
+desc: '🛒 自动捕获拼多多登录凭证（CK），每日定时为「百亿补贴会员」页自动打卡签到并推送结果。首次使用：打开拼多多 → 百亿补贴会员打卡页一次，自动抓 CK；之后每天到点自动打卡。参数在覆写详情「参数」里编辑。'
+author: 'TG@ZenMoFiShi（QX 原版）/ mickeu（Surge 移植）/ Stash 转换'
+homepage: 'https://github.com/mickeu/surge'
+icon: 'https://raw.githubusercontent.com/luestr/IconResource/main/App_icon/120px/PinDuoDuo.png'
+category: '签到'
+date: '2027-01-01'
+version: '1.0.0'
+
+arguments-version: 1
+arguments:
+  cron:
+    type: input
+    title: '打卡时间 cron'
+    description: 'cron 表达式（分 时 日 月 周），默认 18 8 * * * = 每天 08:18。如需每天多次用 */N 或 0/N 步进写法，勿含逗号。'
+    default: '18 8 * * *'
+  notify:
+    type: switch
+    title: '通知开关'
+    description: '开：打卡结果推送通知（默认）；关：全静默。'
+    default: true
+  skip_draw:
+    type: switch
+    title: '抽奖日只通知不抽'
+    description: '开：抽奖日只通知不抽（默认）；关：自动抽奖一次。'
+    default: true
+  dry_run:
+    type: switch
+    title: '演练模式'
+    description: '关：正常打卡（默认）；开：只查询状态不实际提交。'
+    default: false
+  cookie_enabled:
+    type: switch
+    title: '抓 CK 开关'
+    description: '开：打开拼多多自动抓 CK（默认）；关：三条抓 CK 脚本直接放行，不写状态。'
+    default: true
+
+http:
+  mitm:
+    - 'm.pinduoduo.net'
+    - 'api.pinduoduo.com'
+    - 'mobile.yangkeduo.com'
+  script:
+    - match: '^https:\/\/m\.pinduoduo\.net\/'
+      name: 'pdd-checkin'
+      type: request
+      require-body: false
+      timeout: 10
+      argument: 'cookie_enabled=${args.cookie_enabled}'
+    - match: '^https:\/\/api\.pinduoduo\.com\/api\/'
+      name: 'pdd-checkin'
+      type: request
+      require-body: false
+      timeout: 10
+      argument: 'cookie_enabled=${args.cookie_enabled}'
+    - match: '^https:\/\/mobile\.yangkeduo\.com\/'
+      name: 'pdd-checkin'
+      type: request
+      require-body: false
+      timeout: 10
+      argument: 'cookie_enabled=${args.cookie_enabled}'
+
+cron:
+  script:
+    - name: 'pdd-checkin'
+      cron: '${args.cron}'
+      timeout: 60
+      argument: 'notify=${args.notify}&skip_draw=${args.skip_draw}&dry_run=${args.dry_run}'
+
+script-providers:
+  pdd-checkin:
+    url: 'https://raw.githubusercontent.com/mickeu/surge/main/Scripts/PDDDK/pdddk.js'
+    interval: 86400
