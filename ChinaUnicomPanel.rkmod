@@ -1,0 +1,158 @@
+# 中国联通面板（Reka 版）
+# 来源：Egern 小组件模块 ChinaLT（中国联通·移动透明版，Aswoth/Egern--Widget，
+#       数据 moyuzaime + 布局 Hark）
+#   https://egern.pages.dev/modules/Aswoth/Egern--Widget/yaml/ChinaLT.yaml
+# 转换说明：
+#   - 数据层原样保留（联通 App 抓取 Cookie/手机号 + 微信小程序请求原样重放取数），
+#     经 reka/1 适配层运行（脚本 ChinaUnicomPanel.js，同仓库）；
+#   - Egern 液态玻璃 Widget DSL 改为 Reka 原生面板 view + cards（frost 半透明近似毛玻璃，
+#     桌面「Module Panels」小组件显示 cards）；原 dash/ios 版式与 glass/classic 样式开关不再提供；
+#   - 上游无远程诊断上报，脚本只与 10010 域名通信（permissions.fetch 已限定）；
+#   - 与联通签到相互独立：本模块用自己的 unicom_* 存储键抓取凭据，不读签到模块的 Cookie；
+#     MITM 主机 m.client.10010.com 等与签到可能重叠，可同开。
+# 导入：Reka 工具 › 模块 › + › 从 URL 添加，粘贴本文件 raw 链接；确认 MITM 主机（需开 HTTPS 解密并信任 CA）。
+# 使用：打开「中国联通」App 余量页查询一次，或微信「中国联通」小程序进「余量查询」页查询一次，
+#       收到捕获成功通知后，首页/工具页脚本面板与桌面小组件自动显示话费/流量/语音。
+#       没有 App 凭据时用已保存的小程序请求原样重放取数（12 小时内有效，过期再开一次小程序即可）。
+
+schema-version: 1
+kind: module
+
+meta:
+  id: xietudou.china-unicom-panel
+  name:
+    zh-Hans: 中国联通面板
+    en: China Unicom Panel
+  description: 话费、通用/定向流量、语音余量、今日已用、日均可用与用完预测；打开联通 App 或微信小程序查询一次自动抓取凭据，无 App 凭据时原样重放小程序请求取数。
+  version: 1.0.0
+  author: moyuzaime + Hark（Egern 版）/ 豆包转换
+  homepage: https://github.com/Aswoth/Egern--Widget
+  icon: antenna.radiowaves.left.and.right
+  category: panel
+  tags: [china-unicom, widget, panel]
+  platforms: [ios, macos]
+
+permissions:
+  fetch:
+    - m.client.10010.com
+    - mina.10010.com
+    - mxx.client.10010.com
+  notify: true
+
+arguments:
+  capture:
+    type: bool
+    default: true
+    label: 中国联通 App 数据抓取
+    description: 监听联通 App 请求（m.client.10010.com）；关闭后 App 侧不写入任何数据
+  mini-capture:
+    type: bool
+    default: true
+    label: 微信小程序数据抓取
+    description: 监听微信「中国联通」小程序首页与「余量查询」页并保存请求凭据；没有 App 凭据时原样重放取数。关闭后既不解析也不重放
+  capture-notice:
+    type: bool
+    default: true
+    label: 数据捕获成功通知
+    description: 捕获到 App 登录信息或小程序套餐数据时发送通知
+  plan-notice:
+    type: bool
+    default: true
+    label: 套餐查询成功通知
+    description: 联通接口成功返回后通知当前话费、流量和语音余量
+  show-general-flow:
+    type: bool
+    default: true
+    label: 显示通用流量
+    description: 流量统计包含通用流量（关闭则只统计定向流量）
+  show-directional-flow:
+    type: bool
+    default: true
+    label: 显示定向流量
+    description: 流量统计包含定向流量并单独显示一行（关闭则只统计通用流量）
+  show-used-flow:
+    type: bool
+    default: false
+    label: 显示已用流量
+    description: 开：流量显示已用；关：显示剩余（默认）
+  show-used-voice:
+    type: bool
+    default: false
+    label: 显示已用语音
+    description: 开：语音显示已用；关：显示剩余（默认）
+  title:
+    type: string
+    default: 中国联通
+    label: 面板标题
+  debug:
+    type: bool
+    default: false
+    label: 调试日志
+    description: 在脚本日志打印接口响应结构与关键字段（不含手机号/票据）；平时保持关闭
+
+mitm:
+  hostnames:
+    - m.client.10010.com
+    - mina.10010.com
+    - mxx.client.10010.com
+
+rules:
+  - DOMAIN-SUFFIX, 10010.com, direct
+
+script-sources:
+  cu:
+    url: https://raw.githubusercontent.com/xietudou/Loon/main/ChinaUnicomPanel.js
+    sha256: 9292b3b80f3fb5d6d97665b1877f29c56b7521f875127de9b8e2a85f5329331e
+    interval: 86400
+
+scripts:
+  - id: cu-panel
+    name: 中国联通面板
+    on: panel
+    api: reka/1
+    source: cu
+    timeout: 30
+  - id: cu-manual
+    name: 中国联通手动刷新
+    on: manual
+    api: reka/1
+    source: cu
+    timeout: 30
+  - id: cu-app-capture
+    name: 中国联通 App 请求侦察
+    on: http-request
+    api: reka/1
+    match:
+      host: [m.client.10010.com]
+    source: cu
+    timeout: 15
+    enabled: $arg.capture
+  - id: cu-mini-capture
+    name: 中国联通小程序请求捕获
+    on: http-request
+    api: reka/1
+    match:
+      host: [mina.10010.com, mxx.client.10010.com]
+    body: text
+    source: cu
+    timeout: 15
+    enabled: $arg.mini-capture
+  - id: cu-mini-response
+    name: 中国联通小程序响应解析
+    on: http-response
+    api: reka/1
+    match:
+      host: [mina.10010.com, mxx.client.10010.com]
+    body: text
+    source: cu
+    timeout: 15
+    enabled: $arg.mini-capture
+
+panels:
+  - id: china-unicom
+    title: 中国联通
+    content: 点按刷新话费与流量
+    icon: antenna.radiowaves.left.and.right
+    tone: neutral
+    script: cu-panel
+    interval: 1800
