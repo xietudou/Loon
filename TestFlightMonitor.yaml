@@ -1,0 +1,100 @@
+# TestFlight Monitor (Egern 版)
+# 来源: your98k/Rule-Hub Stash/TestFlightMonitor.stoverride (上游 commit 6665c88, 2026-12-04)
+# 上游脚本 fmz200: AutoJoinTFKeys / AutoJoinTF / AutoMonitorTF
+# 转换说明:
+#   - Egern 原生脚本为 export default + ctx API, 上游 Surge/Stash 风格脚本无法直引,
+#     已按上游逻辑重写为同仓库 TestFlightMonitor-Egern.js (capture/join/monitor 三模式),
+#     存储键与上游一致: TestFlight_Header / TestFlight_APP_ID / fmz200_TF_notify。
+#   - 上游 3 个开关在 Stash 覆写里未接线 (脚本始终运行); 本版用 env 真正接线, 默认开, 模块设置里可关。
+#   - 上游 cron 为 Quartz 写法 (0 0/3 * * * ? / 0 * * * * ?), Egern 不支持 ?,
+#     已等价转换: 加入每 3 分钟 (0 */3 * * * *), 监控每分钟 (0 * * * * *)。
+#   - 上游规则 DOMAIN,testflight.apple.com,PROXY: Egern 无内置 PROXY 策略,
+#     改为参数 POLICY (默认 Proxy), 请在模块参数里改成你自己的策略组名。
+#   - 补接上游脚本支持但覆写未接线的 join 链接抓 APP_ID (打开 testflight.apple.com/join/xxx 即自动添加)。
+# 导入: Egern 工具 > 模块 > 添加模块, 粘贴本文件 raw 链接; 启用 MITM 并信任 CA。
+# 使用: 1) 开 VPN 打开 TestFlight App 抓令牌; 2) 打开 join 链接抓 APP_ID 或在模块设置 TF_APP_ID 手填;
+#       3) 监控/加入按 cron 自动运行。抓完令牌建议关 CAPTURE_ENABLED。
+# 注意: 与每日 TestFlight/Loon Gmail 汇总功能不同 (本模块监控名额并自动加入), 同时开可能重复收到 TestFlight 相关通知。
+
+name: "TestFlight Monitor"
+description: "TestFlight 名额监控与自动加入，有名额即通知。"
+author: "your98k (Egern 转换)"
+homepage: "https://github.com/your98k/Rule-Hub"
+icon: "https://raw.githubusercontent.com/lige47/QuanX-icon-rule/main/icon/03CNSoft/testflight.png"
+open_url: "https://apps.apple.com/app/id899247664"
+
+compat_arguments:
+  POLICY: "Proxy"
+  JOIN_CRON: "0 */3 * * * *"
+  MONITOR_CRON: "0 * * * * *"
+
+compat_arguments_desc: |
+  POLICY: testflight.apple.com 走的策略组名 (Egern 无内置 PROXY, 改成你自己的组名)
+  JOIN_CRON: 自动加入定时 (6 段 cron: 秒 分 时 日 月 周), 默认每 3 分钟
+  MONITOR_CRON: 名额监控定时 (6 段 cron), 默认每分钟
+
+env_schema:
+  CAPTURE_ENABLED:
+    name: 捕获账号令牌
+    description: 打开 TestFlight App 抓令牌、打开 join 链接抓 APP_ID; 抓完建议关
+    default_value: "true"
+    options: ["true", "false"]
+  JOIN_ENABLED:
+    name: TestFlight自动加入
+    description: 定时尝试加入已添加的 TestFlight
+    default_value: "true"
+    options: ["true", "false"]
+  MONITOR_ENABLED:
+    name: TestFlight自动监控
+    description: 定时监控名额, 可加入时通知
+    default_value: "true"
+    options: ["true", "false"]
+  TF_APP_ID:
+    name: TF_APP_ID 手动添加
+    description: join 链接后的 ID, 多个用英文逗号分隔, 可带 #备注; 与自动捕获的合并
+    default_value: ""
+
+rules:
+  - domain:
+      match: testflight.apple.com
+      policy: "{{{POLICY}}}"
+
+mitm:
+  hostnames:
+    - "testflight.apple.com"
+
+scriptings:
+  - http_request:
+      name: "AutoJoinTFKeys"
+      match: '^https?://testflight\.apple\.com/v3/accounts/.*/apps$'
+      script_url: "https://raw.githubusercontent.com/xietudou/Loon/main/TestFlightMonitor-Egern.js"
+      update_interval: 86400
+      timeout: 30
+      env:
+        MODE: "capture"
+  - http_request:
+      name: "AutoJoinTFKeys-JoinLink"
+      match: '^https?://testflight\.apple\.com/join/[^/?#]+'
+      script_url: "https://raw.githubusercontent.com/xietudou/Loon/main/TestFlightMonitor-Egern.js"
+      update_interval: 86400
+      timeout: 30
+      env:
+        MODE: "capture"
+  - schedule:
+      name: "AutoJoinTF"
+      cron: "{{{JOIN_CRON}}}"
+      script_url: "https://raw.githubusercontent.com/xietudou/Loon/main/TestFlightMonitor-Egern.js"
+      update_interval: 86400
+      timeout: 60
+      env:
+        MODE: "join"
+        POLICY: "{{{POLICY}}}"
+  - schedule:
+      name: "AutoMonitorTF"
+      cron: "{{{MONITOR_CRON}}}"
+      script_url: "https://raw.githubusercontent.com/xietudou/Loon/main/TestFlightMonitor-Egern.js"
+      update_interval: 86400
+      timeout: 60
+      env:
+        MODE: "monitor"
+        POLICY: "{{{POLICY}}}"
