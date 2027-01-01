@@ -1291,7 +1291,8 @@ function meterRow(icon, color, d) {
 }
 
 function buildPanel(title, ds, fromCache, ctx) {
-  // 本地定制（2027-01-01）：其他流量默认不显示，模块参数 show-other-traffic 打开才显示
+  // 本地定制（2027-01-01）：其他流量默认不显示，模块参数 show-other-traffic 打开才显示；
+  // gauge 不显示流量标签、面板不显示用量预测行（用量统计中…/预计够用等）
   const showOther = ctx.env.CU_SHOW_OTHER_TRAFFIC === 'true';
   const ins = insights(ctx, ds);
   const phone = getPhone(ctx);
@@ -1306,7 +1307,6 @@ function buildPanel(title, ds, fromCache, ctx) {
     ...(showOther ? [`${ds.otherFlow.title} ${ds.otherFlow.number} ${ds.otherFlow.unit}（${pctText(ds.otherFlow.percent)}）`] : []),
     `${ds.voice.title} ${ds.voice.number} 分钟${ds.voice.total ? `（剩余 ${pctText(ds.voice.percent)}）` : ''}`,
     `今日已用 ${ins.todayMB != null ? fmtMB(ins.todayMB) : '--'} · 本月还剩 ${ins.daysLeft} 天${ins.dailyMB != null ? ` · 日均可用 ${fmtMB(ins.dailyMB)}` : ''}`,
-    ins.forecast.text,
     `更新 ${updated}${stale}`,
   ].join('\n');
 
@@ -1316,7 +1316,7 @@ function buildPanel(title, ds, fromCache, ctx) {
     children: [
       { type: 'hstack', spacing: 12, children: [
         { type: 'gauge', style: 'arc', size: 72, value: Math.max(0, Math.min(1, ds.flow.percent || 0)),
-          label: pctText(ds.flow.percent), subtitle: ds.flow.title, color: C_FLOW },
+          label: pctText(ds.flow.percent), color: C_FLOW },
         { type: 'vstack', spacing: 3, children: [
           { type: 'text', style: 'caption', text: `${ds.fee.title}${masked ? ` · ${masked}` : ''}` },
           { type: 'text', style: 'hero', weight: 'bold', monospacedDigits: true,
@@ -1334,12 +1334,9 @@ function buildPanel(title, ds, fromCache, ctx) {
           { type: 'vstack', spacing: 2, children: [
             { type: 'text', style: 'caption', weight: 'bold', monospacedDigits: true,
               text: `今日 ${ins.todayMB != null ? fmtMB(ins.todayMB) : '--'}` },
-            { type: 'text', style: 'micro', text: ins.forecast.text },
           ] },
         ] },
-      ] : [
-        { type: 'text', style: 'caption', text: ins.forecast.text },
-      ]),
+      ] : []),
       { type: 'text', style: 'micro', text: `更新 ${updated}${stale}` },
     ],
   };
@@ -1357,8 +1354,7 @@ function buildPanel(title, ds, fromCache, ctx) {
         subtitle: `剩余 ${pctText(ds.otherFlow.percent)}` }] : []),
       { id: 'voice', label: ds.voice.title, value: `${ds.voice.number} 分钟`,
         subtitle: ds.voice.total ? `剩余 ${pctText(ds.voice.percent)}` : undefined },
-      { id: 'today', label: '今日已用', value: ins.todayMB != null ? fmtMB(ins.todayMB) : '--',
-        subtitle: ins.forecast.text },
+      { id: 'today', label: '今日已用', value: ins.todayMB != null ? fmtMB(ins.todayMB) : '--' },
       { id: 'daily', label: '日均可用', value: ins.dailyMB != null ? fmtMB(ins.dailyMB) : '--',
         subtitle: `本月还剩 ${ins.daysLeft} 天` },
     ],

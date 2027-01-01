@@ -14,11 +14,13 @@
 #   - 「其他流量」默认不显示，参数 show-other-traffic（显示其他流量）打开才显示行与卡片；
 #   - 通话余量修复：大球接口只给剩余语音时不再显示「已用语音 0」，总量/已用/剩余互相推导，
 #     取不到已用回落显示剩余，取不到总量仍显示剩余值。
+#   - 去掉 gauge 圆环下方流量标签与底部用量预测行（用量统计中…等），桌面今日/日均卡保留。
 # 导入：Reka 工具 › 模块 › + › 从 URL 添加，粘贴本文件 raw 链接；确认 MITM 主机（需开 HTTPS 解密并信任 CA）。
 # 使用：打开「中国联通」App 余量页查询一次，或微信「中国联通」小程序进「余量查询」页查询一次，
 #       收到捕获成功通知后，首页/工具页脚本面板与桌面小组件自动显示话费/流量/语音。
 #       没有 App 凭据时用已保存的小程序请求原样重放取数（12 小时内有效，过期再开一次小程序即可）。
 
+# 1.0.3（2027-01-01）：去掉 gauge 流量标签与用量预测行。
 # 1.0.2（2027-01-01）：脚本改为内嵌（script-sources code），不再远程下载。
 #   1.0.1 更新时远程脚本源未重新注册，真机报「找不到脚本」；内嵌后更新即带脚本，
 #   同仓库 .js 文件保留为源码副本，内容与内嵌一致。
@@ -31,8 +33,8 @@ meta:
   name:
     zh-Hans: 中国联通面板
     en: China Unicom Panel
-  description: 话费、通用/定向流量、语音余量、今日已用、日均可用与用完预测；打开联通 App 或微信小程序查询一次自动抓取凭据，无 App 凭据时原样重放小程序请求取数。
-  version: 1.0.2
+  description: 话费、通用/定向流量、语音余量、今日已用、日均可用；打开联通 App 或微信小程序查询一次自动抓取凭据，无 App 凭据时原样重放小程序请求取数。
+  version: 1.0.3
   author: moyuzaime + Hark（Egern 版）/ 豆包转换
   homepage: https://github.com/Aswoth/Egern--Widget
   icon: antenna.radiowaves.left.and.right
@@ -1408,7 +1410,8 @@ script-sources:
       }
 
       function buildPanel(title, ds, fromCache, ctx) {
-        // 本地定制（2027-01-01）：其他流量默认不显示，模块参数 show-other-traffic 打开才显示
+        // 本地定制（2027-01-01）：其他流量默认不显示，模块参数 show-other-traffic 打开才显示；
+        // gauge 不显示流量标签、面板不显示用量预测行（用量统计中…/预计够用等）
         const showOther = ctx.env.CU_SHOW_OTHER_TRAFFIC === 'true';
         const ins = insights(ctx, ds);
         const phone = getPhone(ctx);
@@ -1423,7 +1426,6 @@ script-sources:
           ...(showOther ? [`${ds.otherFlow.title} ${ds.otherFlow.number} ${ds.otherFlow.unit}（${pctText(ds.otherFlow.percent)}）`] : []),
           `${ds.voice.title} ${ds.voice.number} 分钟${ds.voice.total ? `（剩余 ${pctText(ds.voice.percent)}）` : ''}`,
           `今日已用 ${ins.todayMB != null ? fmtMB(ins.todayMB) : '--'} · 本月还剩 ${ins.daysLeft} 天${ins.dailyMB != null ? ` · 日均可用 ${fmtMB(ins.dailyMB)}` : ''}`,
-          ins.forecast.text,
           `更新 ${updated}${stale}`,
         ].join('\n');
 
@@ -1433,7 +1435,7 @@ script-sources:
           children: [
             { type: 'hstack', spacing: 12, children: [
               { type: 'gauge', style: 'arc', size: 72, value: Math.max(0, Math.min(1, ds.flow.percent || 0)),
-                label: pctText(ds.flow.percent), subtitle: ds.flow.title, color: C_FLOW },
+                label: pctText(ds.flow.percent), color: C_FLOW },
               { type: 'vstack', spacing: 3, children: [
                 { type: 'text', style: 'caption', text: `${ds.fee.title}${masked ? ` · ${masked}` : ''}` },
                 { type: 'text', style: 'hero', weight: 'bold', monospacedDigits: true,
@@ -1451,12 +1453,9 @@ script-sources:
                 { type: 'vstack', spacing: 2, children: [
                   { type: 'text', style: 'caption', weight: 'bold', monospacedDigits: true,
                     text: `今日 ${ins.todayMB != null ? fmtMB(ins.todayMB) : '--'}` },
-                  { type: 'text', style: 'micro', text: ins.forecast.text },
                 ] },
               ] },
-            ] : [
-              { type: 'text', style: 'caption', text: ins.forecast.text },
-            ]),
+            ] : []),
             { type: 'text', style: 'micro', text: `更新 ${updated}${stale}` },
           ],
         };
@@ -1474,8 +1473,7 @@ script-sources:
               subtitle: `剩余 ${pctText(ds.otherFlow.percent)}` }] : []),
             { id: 'voice', label: ds.voice.title, value: `${ds.voice.number} 分钟`,
               subtitle: ds.voice.total ? `剩余 ${pctText(ds.voice.percent)}` : undefined },
-            { id: 'today', label: '今日已用', value: ins.todayMB != null ? fmtMB(ins.todayMB) : '--',
-              subtitle: ins.forecast.text },
+            { id: 'today', label: '今日已用', value: ins.todayMB != null ? fmtMB(ins.todayMB) : '--' },
             { id: 'daily', label: '日均可用', value: ins.dailyMB != null ? fmtMB(ins.dailyMB) : '--',
               subtitle: `本月还剩 ${ins.daysLeft} 天` },
           ],
