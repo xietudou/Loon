@@ -1,0 +1,52 @@
+#!name=Spotify
+#!desc=去 Spotify 广告并解锁部分 Premium 功能（Very High 音质与离线下载解锁不了）。可选隐藏播放页发现信息流、设置里的会员信息、AI DJ、首页播客推荐。启用后请重新登录 Spotify 以应用完整配置。需开启 MitM 并安装信任 CA、开启重写与脚本功能。不要与 YuTalk 版 Spotify 插件同时开启。
+#!author=devchristian1337（Surge 转换版）
+#!icon=https://raw.githubusercontent.com/devchristian1337/loon-plugins/refs/heads/main/App-Icons/spotify.png
+#!arguments=hide_discovery_feed:true,hide_membership_info:true,hide_ai_dj:true,hide_podcast_recs:false
+#!arguments-desc=hide_discovery_feed=隐藏播放页发现信息流，hide_membership_info=隐藏设置里的会员信息（仅显示），hide_ai_dj=隐藏 AI DJ 入口，hide_podcast_recs=隐藏首页播客/视频推荐（默认关；true/false）
+
+# 由 Loon 插件转换（2027-01-01）
+# 来源：https://raw.githubusercontent.com/devchristian1337/loon-plugins/refs/heads/main/Plugins/Spotify.lpx
+# 上游 commit：b887f0db834cd91412dfbc69f7e09ff1f1a0bc1c（2026-12-06）
+# 导入：Surge 首页 › 模块 › 从 URL 安装，粘贴本文件 raw 链接；启用后重新登录 Spotify。
+# 取舍：
+# - Loon 条件重写（request if ... then reject_dict(200)）在 Surge 无对应语法，
+#   3 个开关项改用 http-request 脚本 Spotify-RejectDict.js（同仓库）实现：
+#   开关为 true 时本地回 200 {}，false 时放行，开关语义保留。
+# - pendragon 的 reject-dict 改用 [Map Local] 回 200 {}（application/json）。
+# - ads/ad-logic 等 reject 改用 [URL Rewrite] reject。
+# - header-del if-none-match 改用 [Header Rewrite]（避免服务端 304 让 App 用未打补丁缓存）。
+# - 脚本 spot-gabo / spot-NoSearchAd / spot-NoScrollAd / spot-proto-ev3 直接引用上游远程脚本
+#   （$response.body 二进制、$done 回 Uint8Array 与 Surge binary-body-mode 兼容，上游更新自动跟随）。
+# - spot-NoHomeAd 上游读对象型 $argument，Surge 的 $argument 是字符串，故用同仓库适配版
+#   Spotify-NoHomeAd.js（仅改参数解析，其余逻辑与上游一致；上游更新时随同步重转）。
+# - 二进制响应脚本设 max-size=-1，避免大响应被默认上限跳过（iOS 内存占用相应增加）。
+# - MITM 主机 2 条与上游一致；规则 2 条与上游一致（AND + PROTOCOL,QUIC Surge 均支持）。
+
+[Rule]
+AND,((DOMAIN-SUFFIX,spotify.com),(PROTOCOL,QUIC)),REJECT
+DOMAIN,aet.spotify.com,REJECT
+
+[Header Rewrite]
+http-request ^https:\/\/(spclient\.wg\.spotify\.com|.*-spclient\.spotify\.com(:443)?)\/user-customization-service\/v1\/customize header-del If-None-Match
+http-request ^https:\/\/(?:spclient\.wg|[\w-]+-spclient)\.spotify\.com(?::443)?\/(?:remote-config-resolver\/v\d+\/configuration|nebula\/v\d+\/configuration\/attributes)(?:\?[^#]*)?$ header-del If-None-Match
+
+[Map Local]
+^https:\/\/(spclient\.wg|.*-spclient)\.spotify\.com(:443)?\/pendragon data-type=text data="{}" header="Content-Type:application/json" status-code=200
+
+[URL Rewrite]
+^https:\/\/(?:spclient\.wg|[\w-]+-spclient)\.spotify\.com(?::443)?\/(?:ads\/|ad-logic\/|[^?#]*\/ad-on-app-open|premium-marketing\/upsellOffer) _ reject
+
+[Script]
+Spotify 隐藏发现信息流 = type=http-request,pattern=^https:\/\/(?:spclient\.wg|[\w-]+-spclient)\.spotify\.com(?::443)?\/watch-feed-entrypoints\/v\d\/discovery-from-seed,script-path=https://raw.githubusercontent.com/xietudou/Loon/main/Spotify-RejectDict.js,timeout=10,argument="enable={{{hide_discovery_feed}}}"
+Spotify 隐藏会员信息 = type=http-request,pattern=^https:\/\/[\w-]+-spclient\.spotify\.com(?::443)?\/pam-view-service\/,script-path=https://raw.githubusercontent.com/xietudou/Loon/main/Spotify-RejectDict.js,timeout=10,argument="enable={{{hide_membership_info}}}"
+Spotify 隐藏 AI DJ = type=http-request,pattern=37i9dQZF1EYkqdzj48dyYq,script-path=https://raw.githubusercontent.com/xietudou/Loon/main/Spotify-RejectDict.js,timeout=10,argument="enable={{{hide_ai_dj}}}"
+Spotify gabo = type=http-request,pattern=^https:\/\/(.*-spclient\.spotify\.com(:443)?|spclient\.wg\.spotify\.com)\/gabo-receiver-service,script-path=https://raw.githubusercontent.com/devchristian1337/loon-plugins/refs/heads/main/Scripts/Spotify/spot-gabo.js,timeout=10
+Spotify search ads = type=http-response,pattern=^https:\/\/(spclient\.wg\.spotify\.com|.*-spclient\.spotify\.com(:443)?)\/browsita\/v.\/browse,script-path=https://raw.githubusercontent.com/devchristian1337/loon-plugins/refs/heads/main/Scripts/Spotify/spot-NoSearchAd.js,requires-body=true,binary-body-mode=true,max-size=-1,timeout=10
+Spotify home ads = type=http-response,pattern=^https:\/\/(spclient\.wg\.spotify\.com|.*-spclient\.spotify\.com(:443)?)\/casita\/v.\/home\/,script-path=https://raw.githubusercontent.com/xietudou/Loon/main/Spotify-NoHomeAd.js,requires-body=true,binary-body-mode=true,max-size=-1,timeout=10,argument="hide_podcast_recs={{{hide_podcast_recs}}}"
+Spotify scroll ads = type=http-response,pattern=^https:\/\/(spclient\.wg\.spotify\.com|.*-spclient\.spotify\.com(:443)?)\/scrollsita\/v.\/scroll\/spotify,script-path=https://raw.githubusercontent.com/devchristian1337/loon-plugins/refs/heads/main/Scripts/Spotify/spot-NoScrollAd.js,requires-body=true,binary-body-mode=true,max-size=-1,timeout=10
+Spotify protobuf (bootstrap and customize) = type=http-response,pattern=^https:\/\/(spclient\.wg\.spotify\.com|.*-spclient\.spotify\.com(:443)?)\/(bootstrap\/v1\/bootstrap|user-customization-service\/v1\/customize)(\?.*)?$,script-path=https://raw.githubusercontent.com/devchristian1337/loon-plugins/refs/heads/main/Scripts/Spotify/spot-proto-ev3.js,requires-body=true,binary-body-mode=true,max-size=-1,timeout=10
+Spotify protobuf (app 9.1.98+ configuration and attributes) = type=http-response,pattern=^https:\/\/(?:spclient\.wg|[\w-]+-spclient)\.spotify\.com(?::443)?\/(?:remote-config-resolver\/v\d+\/configuration|nebula\/v\d+\/configuration\/attributes)(?:\?[^#]*)?$,script-path=https://raw.githubusercontent.com/devchristian1337/loon-plugins/refs/heads/main/Scripts/Spotify/spot-proto-ev3.js,requires-body=true,binary-body-mode=true,max-size=-1,timeout=10
+
+[MITM]
+hostname = %APPEND% spclient.wg.spotify.com, *spclient.spotify.com
