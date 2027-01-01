@@ -41,6 +41,23 @@ const FLOW_CONTAINERS = {
   XsbResources: '限时流量',
 };
 
+// 本地定制（2027-01-01）：占比字段归一化为剩余占比（0-1）。
+// 量程两种都认：0-1 直接用，1-100 除以 100；>100 不是占比（如 voicePersent
+// 实际是剩余分钟数）一律忽略。剩余占比字段优先，已用占比取反。
+function normalizeRemainPercent(remainPct, usedPct) {
+  const norm = (v) => {
+    if (v === undefined || v === null || v === '') return null;
+    const n = Number(v);
+    if (!Number.isFinite(n) || n < 0 || n > 100) return null;
+    return n > 1 ? n / 100 : n;
+  };
+  const rp = norm(remainPct);
+  if (rp != null) return rp;
+  const up = norm(usedPct);
+  if (up != null) return Math.max(0, Math.min(1, 1 - up));
+  return null;
+}
+
 // 定向（免流）判定：命中任一即为定向，其余计入通用
 function isDirectionalFlowItem(item, containerName) {
   const code = String((item && item.addupItemCode) || '');
@@ -63,6 +80,7 @@ function parseDetailFlow(body) {
   let voiceRemain = null;
   let voiceTotal = null;
   let voiceUsed = null;
+  let voicePercentHint = null;
   let smsRemain = null;
 
   for (const key of Object.keys(FLOW_CONTAINERS)) {
@@ -101,6 +119,10 @@ function parseDetailFlow(body) {
       };
       voiceTotal = pick(['totalResource', 'resourceTotal', 'total', 'sumResource', 'voiceTotal']);
       voiceUsed = pick(['usedResource', 'useResource', 'used', 'consumeResource', 'voiceUsed']);
+      // 本地定制（2027-01-01）：明细若带语音占比一并抓下（剩余占比优先，已用占比取反）
+      voicePercentHint = normalizeRemainPercent(
+        pick(['remainPercent', 'voiceRemainPercent', 'remainPersent']),
+        pick(['usedPercent', 'voiceUsedPercent', 'usedPersent']));
     }
     if (type === 'smslist' && smsRemain == null) smsRemain = num(res.remainResource);
   }
@@ -127,6 +149,7 @@ function parseDetailFlow(body) {
     voiceRemain,
     voiceTotal,
     voiceUsed,
+    voicePercentHint,
     smsRemain,
   };
 }
@@ -681,6 +704,11 @@ function buildDataSource(ctx, parsed, raw, captureDuration) {
   // 本地定制（2027-01-01）：明确的剩余字段优先于 voicePersent（大球口径的剩余值）
   const voiceRemainField = numericResourceValue(voiceResource, ['voiceRemain', 'remainVoice', 'remain', 'remainValue', 'remainResource']);
   const voiceRemain = voiceRemainField != null ? voiceRemainField : Number(parsed.voice.value);
+  // 本地定制（2027-01-01）：大球 voicePersent 是剩余分钟数、不是占比；
+  // 只认明确的占比字段名（剩余优先，已用取反），没有就留 null 走满格回落。
+  const voicePercentHint = normalizeRemainPercent(
+    numericResourceValue(voiceResource, ['voiceRemainPercent', 'remainPercent', 'remainPersent']),
+    numericResourceValue(voiceResource, ['voiceUsedPercent', 'usedPercent', 'usedPersent']));
 
   const unit = String(parsed.flow.unit || 'MB').toUpperCase();
   const flowToKB = n => {
@@ -709,7 +737,7 @@ function buildDataSource(ctx, parsed, raw, captureDuration) {
       percent: calcPlanPercent(totalKB, usedKB, remainKB),
       totalPath: flowTotalRaw == null ? null : 'flowResource',
       usedPath: flowUsedRaw == null ? null : 'flowResource',
-      voiceTotal, voiceUsed, voiceRemain,
+      voiceTotal, voiceUsed, voiceRemain, voicePercentHint,
       voicePercent: calcPlanPercent(voiceTotal, voiceUsed, voiceRemain),
     },
   };
@@ -1039,24 +1067,37 @@ function _safeNOrNull(v) {
 }
 
 // 本地定制（2027-01-01）：联通通话余量修复。
-// 大球接口通常只给剩余语音（voicePersent），已用/总量字段常缺失；
-// 旧逻辑把缺失填 0，显示已用时变成「已用语音 0 分钟」、剩余占比恒 0。
-// 这里三值互相推导（总量=已用+剩余等），取不到已用时回落显示剩余，
-// 取不到总量时仍显示剩余值本身（进度条无比例），都缺失显示 --。
-function deriveVoice(total, used, remain, showUsedVoice) {
+// 大球接口通常只给剩余语音（voicePersent 是剩余分钟数），已用/总量字段常缺失；
+// 旧逻辑把缺失填 0，显示已用时变成「已用语音 0 分钟」、剩余占比恒 0（条灰）。
+// 这里三值互相推导（总量=已用+剩余等），取不到已用时回落显示剩余。
+// 占比（绿条）推导：有总量按剩余/总量；无总量用接口明确占比字段
+// （percentHint，已归一化为剩余占比 0-1）；两者都没有但有剩余值时按满格绿
+// 显示（剩余充足语义），剩余为 0 才灰；都缺失显示 -- 且条灰。
+// percentKnown 标记占比是真算出来的（总量/占比字段），满格回落不冒充百分比。
+function deriveVoice(total, used, remain, showUsedVoice, percentHint) {
   let t = _safeNOrNull(total), u = _safeNOrNull(used), r = _safeNOrNull(remain);
   if (t == null && u != null && r != null) t = u + r;
   if (u == null && t != null && r != null) u = Math.max(0, t - r);
   if (r == null && t != null && u != null) r = Math.max(0, t - u);
+  const hint = normalizeRemainPercent(percentHint, null);
+  let percent = 0, percentKnown = false;
+  if (t != null && t > 0 && r != null) {
+    percent = Math.max(0, Math.min(1, r / t)); percentKnown = true;
+  } else if (hint != null) {
+    percent = hint; percentKnown = true;
+  } else if (r != null && r > 0) {
+    percent = 1;
+  }
   const showUsed = Boolean(showUsedVoice) && u != null;
   return {
     title: showUsed ? '已用语音' : '剩余语音',
     number: showUsed ? String(Math.round(u)) : (r != null ? String(Math.round(r)) : '--'),
     unit: '分钟',
-    percent: (t != null && t > 0 && r != null) ? Math.max(0, Math.min(1, r / t)) : 0,
+    percent,
+    percentKnown,
     color: '#30D158',
     total: (t != null && t > 0) ? { number: String(Math.round(t)), unit: '分钟' } : null,
-    raw: { total: t, used: u, remain: r },
+    raw: { total: t, used: u, remain: r, percentHint: hint },
   };
 }
 
@@ -1131,7 +1172,9 @@ function buildUnicomCMDataSource(ctx, uDs, fromCache, authFailed) {
   if (fdFresh && fd.voiceRemain != null) vRemain = _safeNOrNull(fd.voiceRemain);
   if (fdFresh && fd.voiceTotal != null) vTotal = _safeNOrNull(fd.voiceTotal);
   if (fdFresh && fd.voiceUsed != null) vUsed = _safeNOrNull(fd.voiceUsed);
-  const voice = deriveVoice(vTotal, vUsed, vRemain, showUsedVoice);
+  const vHint = (fdFresh && fd.voicePercentHint != null)
+    ? fd.voicePercentHint : _safeNOrNull(plan.voicePercentHint);
+  const voice = deriveVoice(vTotal, vUsed, vRemain, showUsedVoice, vHint);
 
   // 话费：账户余额（unicom_account）比大球口径更准，有就用它（联通原版同款）。
   let fee = { title: '剩余话费', number: ((uDs && uDs.fee && uDs.fee.number) || '0.00'), unit: '元' };
@@ -1160,7 +1203,7 @@ function buildFromCuCache(ctx, authFailed) {
       if (cmCached.voice && cmCached.voice.raw) {
         const raw = cmCached.voice.raw;
         cmCached.voice = deriveVoice(raw.total, raw.used, raw.remain,
-          ctx.env.CU_SHOW_USED_VOICE === 'true');
+          ctx.env.CU_SHOW_USED_VOICE === 'true', raw.percentHint);
       }
       return cmCached;
     }
@@ -1305,7 +1348,7 @@ function buildPanel(title, ds, fromCache, ctx) {
     `${ds.fee.title} ${feeText}${ins.lowFee ? '（话费不足）' : ''}`,
     `${ds.flow.title} ${ds.flow.number} ${ds.flow.unit}（${pctText(ds.flow.percent)}）`,
     ...(showOther ? [`${ds.otherFlow.title} ${ds.otherFlow.number} ${ds.otherFlow.unit}（${pctText(ds.otherFlow.percent)}）`] : []),
-    `${ds.voice.title} ${ds.voice.number} 分钟${ds.voice.total ? `（剩余 ${pctText(ds.voice.percent)}）` : ''}`,
+    `${ds.voice.title} ${ds.voice.number} 分钟${ds.voice.percentKnown ? `（剩余 ${pctText(ds.voice.percent)}）` : ''}`,
     `今日已用 ${ins.todayMB != null ? fmtMB(ins.todayMB) : '--'} · 本月还剩 ${ins.daysLeft} 天${ins.dailyMB != null ? ` · 日均可用 ${fmtMB(ins.dailyMB)}` : ''}`,
     `更新 ${updated}${stale}`,
   ].join('\n');
@@ -1353,7 +1396,7 @@ function buildPanel(title, ds, fromCache, ctx) {
       ...(showOther ? [{ id: 'other', label: ds.otherFlow.title, value: `${ds.otherFlow.number} ${ds.otherFlow.unit}`,
         subtitle: `剩余 ${pctText(ds.otherFlow.percent)}` }] : []),
       { id: 'voice', label: ds.voice.title, value: `${ds.voice.number} 分钟`,
-        subtitle: ds.voice.total ? `剩余 ${pctText(ds.voice.percent)}` : undefined },
+        subtitle: ds.voice.percentKnown ? `剩余 ${pctText(ds.voice.percent)}` : undefined },
       { id: 'today', label: '今日已用', value: ins.todayMB != null ? fmtMB(ins.todayMB) : '--' },
       { id: 'daily', label: '日均可用', value: ins.dailyMB != null ? fmtMB(ins.dailyMB) : '--',
         subtitle: `本月还剩 ${ins.daysLeft} 天` },
