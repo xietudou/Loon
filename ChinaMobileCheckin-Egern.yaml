@@ -1,12 +1,12 @@
-# 中国移动签到 (Egern 版) v1.0.2 (2027-01-02 结构性修复: 抓 Cookie 拆独立小脚本, v1.0.1 真机仍超时)
+# 中国移动签到 (Egern 版) v1.0.3 (2027-01-02 去掉小组件 widgets, 用户要求; v1.0.2 抓 Cookie 拆独立小脚本已真机成功)
 # 来源: MaYIHEI/paperclip loon/cmcc/cmcc.lpx v2026-12-23.r15 (上游 commit 5e82532, 2026-12-25)
 #       核心脚本 app/cmcc/cmcc.js v2026-12-27.r16 (上游 commit af0b284, 2026-12-27,
 #       sha256 49e3c44c45b790d704ac2ed84cb9fc693e14e13ab080d98f8a89a1054ff42beb)
 # 转换说明 (按 Egern 官方文档 doc.egernapp.com 模块/脚本/小组件格式):
-#   - 计数对账: 参数 1 (debug 开关) + 新增 cron 参数与 POLICY/小组件开关;
+#   - 计数对账: 参数 1 (debug 开关) + 新增 cron 参数与 POLICY;
 #     抓 Cookie 脚本 3 条 (正则/body_required 同上游: true/true/false),
-#     cron 签到 1 条 (默认 08:20, timeout 300), 小组件触发脚本 1 条, MITM 3 主机;
-#     无 Rule/Rewrite (上游也没有)。Egern 另加 generic 小组件脚本 1 条 + widgets 1 个。
+#     cron 签到 1 条 (默认 08:20, timeout 300), 手动触发脚本 1 条, MITM 3 主机;
+#     无 Rule/Rewrite (上游也没有)。v1.0.3 起无小组件 (widgets/generic 已移除)。
 #   - 上游脚本是 Loon/Surge/QX/Stash 全局变量风格且已混淆, Egern 原生脚本为
 #     export default + ctx API, 无法直引上游远程脚本; 已用垫片把 ctx 映射为
 #     上游全局变量, 上游逻辑原样内嵌在同仓库 ChinaMobileCheckin-Egern.js
@@ -22,19 +22,16 @@
 #     同 Loon 版 (Stash 版因参数为字符串丢了此开关, Egern 版没有这个降级)。
 #   - cron: Egern 支持 5 段/6 段 cron (不支持 Quartz 的 ?), 默认 "20 8 * * *"
 #     同上游 08:20, 可在模块参数 CHECKIN_CRON 改。
-#   - 面板/小组件: Loon 版「小组件 · 中国移动」是打开 http://1.1.1.1/checkin/cmcc
-#     触发签到; Egern 文档支持 widgets 小组件, 本版映射为原生小组件
-#     「小组件 · 中国移动」(分析页小组件画廊/主屏幕添加), 默认只显示上次
-#     签到或抓 Cookie 的结果, 不自动跑签到 (避免小组件刷新反复签到/通知);
-#     手动触发保留: 浏览器打开 http://1.1.1.1/checkin/cmcc 即跑一遍并显示结果。
-#     想让小组件每次刷新都跑签到, 在模块设置打开 WIDGET_RUN_CHECKIN (慎开)。
+#   - 面板/小组件: v1.0.3 按用户要求去掉 Egern 原生小组件 (widgets + generic
+#     脚本 + WIDGET_RUN_CHECKIN 开关一并移除); 手动触发保留: 浏览器打开
+#     http://1.1.1.1/checkin/cmcc 即跑一遍并显示结果。大脚本内 widget 模式
+#     代码保留为无引用入口 (无害, 避免动 593KB 内嵌脚本)。
 #   - POLICY: 上游签到请求默认走 DIRECT (10086 国内直连); 想按自己规则走
 #     在模块设置把 POLICY 填 RULE, 或填自己的策略组名。
 # 导入: Egern 工具 > 模块 > 添加模块, 粘贴本文件 raw 链接; 启用 MITM 并信任 CA。
 # 使用: 1) 先划掉后台的中国移动 APP 再重新打开, 收到「✅ 中国移动 Cookie 获取成功」
 #          即完成抓取; 北京用户想同时签「签到赢好礼」, 再进该活动页点一次签到。
 #       2) 之后每天按 CHECKIN_CRON 自动续登签到、领累计奖励、查积分, 凭证长期有效免短信。
-#       3) 小组件在 分析 > 小组件画廊 的模块小组件里添加。
 # 注意: 不要与 Stash 版 ChinaMobileCheckin.stoverride、Reka/Loon 里的中国移动签到
 #       (MaYIHEI 本地模块、Tag36 版等) 同时启用, 会重复抓 Cookie、重复签到通知;
 #       同一时间只有一个 VPN, 切换客户端时注意别叠加。与中国移动净化
@@ -63,11 +60,6 @@ env_schema:
     name: 签到请求策略
     description: 上游签到请求走的策略, 默认 DIRECT; 填 RULE 表示按规则走, 或填自己的策略组名
     default_value: "DIRECT"
-  WIDGET_RUN_CHECKIN:
-    name: 小组件刷新时跑签到
-    description: 默认关, 小组件只显示上次结果; 打开后每次小组件刷新都跑一遍签到, 可能重复通知
-    default_value: "false"
-    options: ["true", "false"]
 
 mitm:
   hostnames:
@@ -120,7 +112,7 @@ scriptings:
       env:
         MODE: "process"
   - http_request:
-      name: "小组件 · 中国移动"
+      name: "中国移动手动签到"
       match: '(?i)^http://1\.1\.1\.1/checkin/cmcc(\?|$)'
       script_url: "https://raw.githubusercontent.com/xietudou/Loon/main/ChinaMobileCheckin-Egern.js"
       update_interval: 86400
@@ -128,14 +120,3 @@ scriptings:
       body_required: false
       env:
         MODE: "manual"
-  - generic:
-      name: "中国移动签到小组件"
-      script_url: "https://raw.githubusercontent.com/xietudou/Loon/main/ChinaMobileCheckin-Egern.js"
-      update_interval: 86400
-      timeout: 300
-      env:
-        MODE: "widget"
-
-widgets:
-  - name: "小组件 · 中国移动"
-    script_name: "中国移动签到小组件"
