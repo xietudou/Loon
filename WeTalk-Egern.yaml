@@ -1,0 +1,86 @@
+# WeTalk 签到与 5 次视频 (Egern 版 v1.0.0)
+# 来源: ZenmoFeiShi/Qx wetalk.js v1.0.1 (2026-12-22, commit 020e32222f)
+#       源行: 55 8 * * * https://raw.githubusercontent.com/ZenmoFeiShi/Qx/refs/heads/main/wetalk.js?v=1.0.1, tag=WeTalk签到与5次视频, enabled=true
+# 上游自带捕获 (脚本头部 rewrite_local/MITM): 请求头捕获
+#   api.wetalkapp.com/app/(queryBalanceAndBonus|getProfile|getInviteCode|queryInviteInfo)
+#   + getInviteCode 响应捕获邀请码, MITM api.wetalkapp.com 1 主机,
+#   cron 每天 08:55。仓库无单独配套捕获文件, 捕获与签到同脚本。
+# 转换说明:
+#   - 上游 QX 风格 ($request/$response/$prefs/$task/$notify/$done) 与
+#     Egern 原生 export default + ctx API 不兼容, 已按同一接口流程重写
+#     为同仓库 WeTalk-Egern.js (capture/capture-invite/checkin 三模式):
+#     捕获账号参数 -> 查余额 -> 签到 -> 5 次视频奖励 -> 查最新余额。
+#   - cron 08:55 原样保留并做成参数 CHECKIN_CRON 可改 (5 段 cron);
+#     schedule timeout 300 秒 (5 次视频间隔约 8 秒 + 重试)。
+#   - 新增开关 CAPTURE_ENABLED/CHECKIN_ENABLED 默认开; POLICY 策略组名
+#     留空按规则走, WeTalk 请求需走代理时填包含多节点的策略组名
+#     (上游 1.0.1 已移除硬编码私有策略组、改默认路由)。
+#   - 捕获成功后 3 小时内不重复捕获与通知 (同移动/联通 Egern 版口径)。
+#   - 降级: Egern 存储与 QX/Stash/Surge 不共享, 账号需在 Egern 重新
+#     捕获; 存储键 wetalk_egern_accounts_v1 与上游 wetalk_qx_accounts_v3
+#     不同, 互不影响。
+# 导入: Egern 工具 > 模块 > 添加模块, 粘贴本文件 raw 链接; 启用 MITM 并信任 CA。
+# 使用: 开 VPN 打开 WeTalk 登录后点「我的」页面触发捕获, 收到
+#       「新账号已入库」即完成; 多账号切换登录各抓一次。抓完可关
+#       CAPTURE_ENABLED, 失效时再开重抓。
+# 注意: 不要与 Surge/Stash 版 PingMe&WeTalk (08:30/20:30) 同时启用,
+#       会重复签到与视频奖励、重复通知; 二选一。
+
+name: "WeTalk 签到与视频"
+description: "每天 08:55 WeTalk 签到 + 5 次视频奖励。先开 VPN 打开 WeTalk 登录后点「我的」捕获账号，多账号切换登录各抓一次。"
+author: "ZenmoFeiShi (Egern 转换)"
+homepage: "https://github.com/ZenmoFeiShi/Qx"
+
+compat_arguments:
+  CHECKIN_CRON: "55 8 * * *"
+
+compat_arguments_desc: |
+  CHECKIN_CRON: 签到定时 (5 段 cron: 分 时 日 月 周), 默认每天 08:55 同上游
+
+env_schema:
+  CAPTURE_ENABLED:
+    name: 捕获账号
+    description: 打开 WeTalk 抓账号参数; 抓完建议关, 失效时再开重抓
+    default_value: "true"
+    options: ["true", "false"]
+  CHECKIN_ENABLED:
+    name: 每日签到与视频
+    description: 按 CHECKIN_CRON 定时签到并做 5 次视频奖励
+    default_value: "true"
+    options: ["true", "false"]
+  POLICY:
+    name: 策略组名
+    description: 留空按规则走; WeTalk 请求需走代理时填包含多节点的策略组名
+    default_value: ""
+
+mitm:
+  hostnames:
+    - "api.wetalkapp.com"
+
+scriptings:
+  - http_request:
+      name: "WeTalk 捕获账号"
+      match: '^https:\/\/api\.wetalkapp\.com\/app\/(queryBalanceAndBonus|getProfile|getInviteCode|queryInviteInfo)'
+      script_url: "https://raw.githubusercontent.com/xietudou/Loon/main/WeTalk-Egern.js"
+      update_interval: 86400
+      timeout: 10
+      body_required: false
+      env:
+        MODE: "capture"
+  - http_response:
+      name: "WeTalk 捕获邀请码"
+      match: '^https:\/\/api\.wetalkapp\.com\/app\/getInviteCode'
+      script_url: "https://raw.githubusercontent.com/xietudou/Loon/main/WeTalk-Egern.js"
+      update_interval: 86400
+      timeout: 10
+      body_required: true
+      env:
+        MODE: "capture-invite"
+  - schedule:
+      name: "WeTalk签到与5次视频"
+      cron: "{{{CHECKIN_CRON}}}"
+      script_url: "https://raw.githubusercontent.com/xietudou/Loon/main/WeTalk-Egern.js"
+      update_interval: 86400
+      timeout: 300
+      env:
+        MODE: "checkin"
