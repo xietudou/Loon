@@ -1,0 +1,114 @@
+# 中国联通签到 (Egern 版, 无面板)
+# 来源: MaYIHEI/paperclip loon/unicom/unicom.lpx (上游 commit 211f9e3, 2026-12-11)
+#       脚本 app/unicom/unicom.js (脚本版本 2026-12-11.r7, 同 commit)
+# 转换说明:
+#   - 源无面板条目、无 #!arguments、无 Rule/Rewrite; 全量保留抓 Cookie 3 条
+#     (登录 request/response 需 body、queryUserInfoSeven request 不需 body,
+#     正则同上游)、cron 签到 1 条、MITM 3 主机。
+#   - Egern 原生脚本为 export default + ctx API, 上游 Loon/Surge/QX/Stash
+#     风格脚本无法直引, 已按上游逻辑重写为同仓库 ChinaUnicomCheckin-Egern.js
+#     (capture-login-request/capture-login-response/capture-home/checkin
+#     四模式), 存储键与上游一致: unicom_login 等 (见脚本头部)。
+#   - cron 上游为 5 段 "30 9 * * *" (每天 09:30); Egern 官方文档支持
+#     5 段 (分 时 日 月 周) 与 6 段 (秒 分 时 日 月 周), 无需 Quartz 的 ?,
+#     原样保留并做成参数 CHECKIN_CRON 可改; schedule timeout 120 秒
+#     (同作者 Surge/Stash 片段), 抓 Cookie timeout 30 秒。
+#   - 新增开关 (上游无参数, BoxJS 里的 unicom_clear/unicom_debug 改为
+#     模块设置页 env_schema): 捕获/签到默认开, 清除 Cookie/调试/统一通知
+#     默认关, 脚本内有默认值兜底 (env_schema 的 default_value 未设置时
+#     不写入 env, 以脚本默认值为准)。
+#   - 降级: Egern 存储与 Loon/Stash/BoxJS 互不共享, Cookie 需在 Egern
+#     重新抓, 抓到的也不再给 Scripting 移动组件用; 上游
+#     http://1.1.1.1/checkin/unicom 补签入口在 Loon 插件本身无对应条目,
+#     本版不提供 (签到状态仍写 unicom_status/checkin_registry)。
+# 导入: Egern 工具 > 模块 > 添加模块, 粘贴本文件 raw 链接; 启用 MITM 并信任 CA。
+# 使用: 1) 先划掉后台的中国联通 APP 再重新打开, 收到「✅ 中国联通 Cookie
+#       获取成功」即完成; 多个号码用 APP 切换账号各抓一次。
+#       2) 之后每天按 CHECKIN_CRON 自动签到领话费红包, 顺带做浏览任务、
+#       领月签有礼。抓完可关 CAPTURE_ENABLED, Cookie 失效时再开重抓。
+# 注意: 不要与 Stash 版 ChinaUnicomCheckin.stoverride (已启用, 09:30)
+#       以及 Loon/Reka 里的中国联通签到同时启用, 会重复抓 Cookie、
+#       重复签到通知; 同一时间只有一个 VPN, 切换客户端时注意别叠加。
+
+name: "中国联通签到"
+description: "每天 9:30 签到领话费红包，顺带做浏览任务、领月签有礼。先划掉后台中国联通 APP 再重新打开抓 Cookie，多个号码切换账号各抓一次。"
+author: "MaYIHEI (Egern 转换)"
+homepage: "https://github.com/MaYIHEI/paperclip/tree/main/app/unicom"
+icon: "https://raw.githubusercontent.com/MaYIHEI/pin/refs/heads/main/app/unicom.png"
+open_url: "https://apps.apple.com/app/id416457422"
+
+compat_arguments:
+  CHECKIN_CRON: "30 9 * * *"
+
+compat_arguments_desc: |
+  CHECKIN_CRON: 签到定时 (5 段 cron: 分 时 日 月 周; 也支持 6 段: 秒 分 时 日 月 周), 默认每天 09:30 同上游
+
+env_schema:
+  CAPTURE_ENABLED:
+    name: 捕获 Cookie
+    description: 打开中国联通 APP 抓登录 Cookie; 抓完建议关, 失效时再开重抓
+    default_value: "true"
+    options: ["true", "false"]
+  CHECKIN_ENABLED:
+    name: 每日签到
+    description: 按 CHECKIN_CRON 定时签到、做浏览任务、领月签有礼
+    default_value: "true"
+    options: ["true", "false"]
+  CLEAR_COOKIE:
+    name: 清除 Cookie
+    description: 下次定时运行时清除已抓 Cookie; 清完务必关掉, 否则每次定时都会清
+    default_value: "false"
+    options: ["true", "false"]
+  UNICOM_DEBUG:
+    name: 调试日志
+    description: 打印签到接口原始响应 (同上游 BoxJS unicom_debug)
+    default_value: "false"
+    options: ["true", "false"]
+  MERGE_NOTIFICATIONS:
+    name: 统一通知 (不单独弹)
+    description: 只记日志与 unicom_detail, 不弹签到通知 (同上游 merge=true)
+    default_value: "false"
+    options: ["true", "false"]
+
+mitm:
+  hostnames:
+    - "m.client.10010.com"
+    - "loginxhm.10010.com"
+    - "loginxx.10010.com"
+
+scriptings:
+  - http_request:
+      name: "中国联通 Cookie (登录请求)"
+      match: '^https:\/\/(m\.client|loginxhm|loginxx)\.10010\.com\/mobileService\/(onLine|radomLogin)\.htm'
+      script_url: "https://raw.githubusercontent.com/xietudou/Loon/main/ChinaUnicomCheckin-Egern.js"
+      update_interval: 86400
+      timeout: 30
+      body_required: true
+      env:
+        MODE: "capture-login-request"
+  - http_response:
+      name: "中国联通 Cookie (登录响应)"
+      match: '^https:\/\/(m\.client|loginxhm|loginxx)\.10010\.com\/mobileService\/(onLine|radomLogin)\.htm'
+      script_url: "https://raw.githubusercontent.com/xietudou/Loon/main/ChinaUnicomCheckin-Egern.js"
+      update_interval: 86400
+      timeout: 30
+      body_required: true
+      env:
+        MODE: "capture-login-response"
+  - http_request:
+      name: "中国联通 Cookie (首页)"
+      match: '^https:\/\/m\.client\.10010\.com\/mobileserviceimportant\/home\/queryUserInfoSeven'
+      script_url: "https://raw.githubusercontent.com/xietudou/Loon/main/ChinaUnicomCheckin-Egern.js"
+      update_interval: 86400
+      timeout: 30
+      body_required: false
+      env:
+        MODE: "capture-home"
+  - schedule:
+      name: "中国联通签到"
+      cron: "{{{CHECKIN_CRON}}}"
+      script_url: "https://raw.githubusercontent.com/xietudou/Loon/main/ChinaUnicomCheckin-Egern.js"
+      update_interval: 86400
+      timeout: 120
+      env:
+        MODE: "checkin"
