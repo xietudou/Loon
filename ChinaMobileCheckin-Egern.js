@@ -1,7 +1,9 @@
-// 中国移动签到 (Egern 版) 适配脚本 v1.0.1 (2027-01-02 修复抓 Cookie 超时)
-// v1.0.1: 抓取看门狗 28s->8s (原太贴近模块 30s 上限, 593KB 解析+上游网络请求
-//   叠加会被 Egern 先终止); 抓取模式 http 单请求超时上限 5s; 请求体读取 3s
-//   超时放行; 抓取超时通知用户重试。
+// 中国移动签到 (Egern 版) 适配脚本 v1.0.2 (2027-01-02 结构性修复: 抓 Cookie 拆独立小脚本)
+// v1.0.2: v1.0.1 看门狗修复真机仍超时 (593KB 混淆脚本在 Egern 同步解析/
+//   初始化阻塞, 定时器没机会触发)。抓 Cookie 改独立极小脚本
+//   ChinaMobileCapture-Egern.js 只存原始请求信封到 cmcc_egern_pending_capture
+//   立即返回; 本大脚本在 process 定时 (每 5 分钟)/cron/manual/widget-run 时
+//   回放信封走上游抓取逻辑落盘。勿把抓取入口改回本文件。
 // 来源: MaYIHEI/paperclip loon/cmcc/cmcc.lpx v2026-12-23.r15 (commit 5e82532)
 //       核心脚本 app/cmcc/cmcc.js v2026-12-27.r16 (commit af0b284,
 //       sha256 49e3c44c45b790d704ac2ed84cb9fc693e14e13ab080d98f8a89a1054ff42beb)
@@ -22,7 +24,8 @@
 //   POLICY 上游请求走的策略 (默认 DIRECT; 填 RULE 表示不指定、按规则走)。
 
 const UPSTREAM_VERSION = "2026-12-27.r16";
-const EGERN_FIX_VERSION = "1.0.1";
+const EGERN_FIX_VERSION = "1.0.2";
+const PENDING_CAPTURE_KEY = "cmcc_egern_pending_capture";
 const LAST_RESULT_KEY = "cmcc_egern_last_result";
 const PROBE_HEADERS = [
   "cookie", "set-cookie", "user-agent", "content-type", "content-length",
@@ -277,8 +280,8 @@ function lastResultWidget(ctx) {
   return widgetDSL(ctx, last.title || "中国移动签到", last.body || "", timeText);
 }
 
-export default async function (ctx) {
-  const mode = (ctx.env && ctx.env.MODE) ||
+async function runMode(ctx, modeOverride, requestOverride) {
+  const mode = modeOverride || (ctx.env && ctx.env.MODE) ||
     (ctx.request ? "capture" : (ctx.cron ? "cron" : "widget"));
 
   if (mode === "widget" && !envBool(ctx, "WIDGET_RUN_CHECKIN", false)) {
@@ -287,7 +290,9 @@ export default async function (ctx) {
 
   // 读取请求体 (抓 Cookie 两条 body_required=true; 手动/小组件无请求体)
   let requestBody;
-  if (ctx.request && mode === "capture") {
+  if (requestOverride) {
+    requestBody = requestOverride.body;
+  } else if (ctx.request && mode === "capture") {
     try {
       requestBody = await Promise.race([
         ctx.request.text(),
@@ -318,7 +323,12 @@ export default async function (ctx) {
   };
   globalThis.$argument = { debug };
   if (mode === "capture" || mode === "manual") {
-    globalThis.$request = {
+    globalThis.$request = requestOverride ? {
+      method: requestOverride.method || "POST",
+      url: requestOverride.url,
+      headers: requestOverride.headers || {},
+      body: requestBody,
+    } : {
       method: ctx.request ? ctx.request.method : "GET",
       url: ctx.request ? ctx.request.url : "http://1.1.1.1/checkin/cmcc",
       headers: headersProxy(ctx.request ? ctx.request.headers : null),
@@ -392,12 +402,12 @@ export default async function (ctx) {
   globalThis.$done = (result) => { finish(result || {}); };
 
   const watchdogMs = Number(ctx.env && ctx.env.WATCHDOG_MS) ||
-    (mode === "capture" ? 8000 : 295000);
+    (mode === "capture" ? 120000 : 295000);
   const watchdog = setTimeout(() => {
     console.log(`[cmcc-egern] watchdog timeout mode=${mode} upstream=${UPSTREAM_VERSION}`);
     if (mode === "capture") {
       lastNotify = notifyFromUpstream(ctx, mode, "中国移动签到",
-        "", "抓 Cookie 超时已放行原请求, 请划掉后台中国移动 App 重新打开重试");
+        "", "抓 Cookie 处理超时, 请划掉后台中国移动 App 重新打开重试");
     }
     if (mode === "cron" || mode === "manual" || mode === "widget") {
       lastNotify = notifyFromUpstream(ctx, mode, "中国移动签到",
@@ -436,6 +446,7 @@ export default async function (ctx) {
       out.body = r.body !== undefined ? r.body : requestBody;
       return out;
     }
+    if (requestOverride) return undefined; // 信封回放, 无原请求需放行
     // 已消费请求体时显式回填, 保证原请求完整转发
     if (requestBody) return { body: requestBody };
     return undefined;
@@ -462,6 +473,40 @@ export default async function (ctx) {
     return lastResultWidget(ctx);
   }
   return undefined;
+}
+
+
+// v1.0.2: 回放小脚本存下的抓取信封 (逐条走上游抓取逻辑落盘)
+async function processPendingCaptures(ctx) {
+  let queue = [];
+  try {
+    const raw = ctx.storage.get(PENDING_CAPTURE_KEY);
+    if (raw) queue = JSON.parse(raw) || [];
+  } catch (e) { queue = []; }
+  if (!Array.isArray(queue) || !queue.length) return 0;
+  // 先清空队列再回放, 避免失败信封无限重试; 失败由上游通知提示重抓
+  try { ctx.storage.delete(PENDING_CAPTURE_KEY); } catch (e) { /* ignore */ }
+  let done = 0;
+  for (const env of queue.slice(0, 6)) {
+    if (!env || !env.url) continue;
+    await runMode(ctx, "capture", env);
+    done++;
+  }
+  return done;
+}
+
+export default async function (ctx) {
+  const mode = (ctx.env && ctx.env.MODE) ||
+    (ctx.request ? "capture" : (ctx.cron ? "cron" : "widget"));
+  if (mode === "process") {
+    await processPendingCaptures(ctx);
+    return undefined;
+  }
+  if (mode === "cron" || mode === "manual" ||
+      (mode === "widget" && envBool(ctx, "WIDGET_RUN_CHECKIN", false))) {
+    await processPendingCaptures(ctx);
+  }
+  return runMode(ctx, mode, null);
 }
 
 // ---- 以下为上游 cmcc.js v2026-12-27.r16 原样逻辑 (MaYIHEI/paperclip, commit af0b284) ----

@@ -1,4 +1,4 @@
-# 中国移动签到 (Egern 版) v1.0.1 (2027-01-02 修复抓 Cookie 超时: 看门狗 8s、抓取 http 上限 5s、读体 3s 放行)
+# 中国移动签到 (Egern 版) v1.0.2 (2027-01-02 结构性修复: 抓 Cookie 拆独立小脚本, v1.0.1 真机仍超时)
 # 来源: MaYIHEI/paperclip loon/cmcc/cmcc.lpx v2026-12-23.r15 (上游 commit 5e82532, 2026-12-25)
 #       核心脚本 app/cmcc/cmcc.js v2026-12-27.r16 (上游 commit af0b284, 2026-12-27,
 #       sha256 49e3c44c45b790d704ac2ed84cb9fc693e14e13ab080d98f8a89a1054ff42beb)
@@ -12,6 +12,12 @@
 #     上游全局变量, 上游逻辑原样内嵌在同仓库 ChinaMobileCheckin-Egern.js
 #     (约 593KB, 含上游混淆代码; 上游更新靠同步检查重新内嵌, 不自动跟随)。
 #     存储键由上游脚本决定, 经 ctx.storage 原样透传, 与上游一致。
+#   - v1.0.2 拆分: 593KB 大脚本在 Egern 同步解析阻塞, 抓 Cookie 真机反复
+#     超时。3 条抓取改独立极小脚本 ChinaMobileCapture-Egern.js (约 4KB),
+#     只存原始请求信封到 cmcc_egern_pending_capture 立即放行; 大脚本新增
+#     process 定时 (每 5 分钟) 回放信封走上游抓取逻辑落盘, cron/手动
+#     触发也会先回放。抓取成功通知最长约 5 分钟后到, 或打开
+#     http://1.1.1.1/checkin/cmcc 立刻处理。勿把抓取改回大脚本。
 #   - debug 开关保留 (模块设置页可调, 默认关): 垫片以对象型 $argument 传入,
 #     同 Loon 版 (Stash 版因参数为字符串丢了此开关, Egern 版没有这个降级)。
 #   - cron: Egern 支持 5 段/6 段 cron (不支持 Quartz 的 ?), 默认 "20 8 * * *"
@@ -73,27 +79,27 @@ scriptings:
   - http_request:
       name: "中国移动 Cookie"
       match: '(?i)^https://client\.app\.coc\.10086\.cn/biz-orange/[LD]N/uam(onekey|randcode)login/autoLogin'
-      script_url: "https://raw.githubusercontent.com/xietudou/Loon/main/ChinaMobileCheckin-Egern.js"
+      script_url: "https://raw.githubusercontent.com/xietudou/Loon/main/ChinaMobileCapture-Egern.js"
       update_interval: 86400
-      timeout: 20
+      timeout: 10
       body_required: true
       env:
         MODE: "capture"
   - http_request:
       name: "中国移动 Cookie 2"
       match: '(?i)^https://clientaccess\.10086\.cn/biz-orange/BN/scoreQueryService/getScoreQuery'
-      script_url: "https://raw.githubusercontent.com/xietudou/Loon/main/ChinaMobileCheckin-Egern.js"
+      script_url: "https://raw.githubusercontent.com/xietudou/Loon/main/ChinaMobileCapture-Egern.js"
       update_interval: 86400
-      timeout: 20
+      timeout: 10
       body_required: true
       env:
         MODE: "capture"
   - http_request:
       name: "中国移动 Cookie 3"
       match: '(?i)^https://h5\.bj\.10086\.cn/ActSignIn2023/doPrize'
-      script_url: "https://raw.githubusercontent.com/xietudou/Loon/main/ChinaMobileCheckin-Egern.js"
+      script_url: "https://raw.githubusercontent.com/xietudou/Loon/main/ChinaMobileCapture-Egern.js"
       update_interval: 86400
-      timeout: 20
+      timeout: 10
       body_required: false
       env:
         MODE: "capture"
@@ -105,6 +111,14 @@ scriptings:
       timeout: 300
       env:
         MODE: "cron"
+  - schedule:
+      name: "中国移动抓取处理"
+      cron: "*/5 * * * *"
+      script_url: "https://raw.githubusercontent.com/xietudou/Loon/main/ChinaMobileCheckin-Egern.js"
+      update_interval: 86400
+      timeout: 300
+      env:
+        MODE: "process"
   - http_request:
       name: "小组件 · 中国移动"
       match: '(?i)^http://1\.1\.1\.1/checkin/cmcc(\?|$)'
