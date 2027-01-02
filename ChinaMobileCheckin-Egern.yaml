@@ -1,0 +1,127 @@
+# 中国移动签到 (Egern 版)
+# 来源: MaYIHEI/paperclip loon/cmcc/cmcc.lpx v2026-12-23.r15 (上游 commit 5e82532, 2026-12-25)
+#       核心脚本 app/cmcc/cmcc.js v2026-12-27.r16 (上游 commit af0b284, 2026-12-27,
+#       sha256 49e3c44c45b790d704ac2ed84cb9fc693e14e13ab080d98f8a89a1054ff42beb)
+# 转换说明 (按 Egern 官方文档 doc.egernapp.com 模块/脚本/小组件格式):
+#   - 计数对账: 参数 1 (debug 开关) + 新增 cron 参数与 POLICY/小组件开关;
+#     抓 Cookie 脚本 3 条 (正则/body_required 同上游: true/true/false),
+#     cron 签到 1 条 (默认 08:20, timeout 300), 小组件触发脚本 1 条, MITM 3 主机;
+#     无 Rule/Rewrite (上游也没有)。Egern 另加 generic 小组件脚本 1 条 + widgets 1 个。
+#   - 上游脚本是 Loon/Surge/QX/Stash 全局变量风格且已混淆, Egern 原生脚本为
+#     export default + ctx API, 无法直引上游远程脚本; 已用垫片把 ctx 映射为
+#     上游全局变量, 上游逻辑原样内嵌在同仓库 ChinaMobileCheckin-Egern.js
+#     (约 593KB, 含上游混淆代码; 上游更新靠同步检查重新内嵌, 不自动跟随)。
+#     存储键由上游脚本决定, 经 ctx.storage 原样透传, 与上游一致。
+#   - debug 开关保留 (模块设置页可调, 默认关): 垫片以对象型 $argument 传入,
+#     同 Loon 版 (Stash 版因参数为字符串丢了此开关, Egern 版没有这个降级)。
+#   - cron: Egern 支持 5 段/6 段 cron (不支持 Quartz 的 ?), 默认 "20 8 * * *"
+#     同上游 08:20, 可在模块参数 CHECKIN_CRON 改。
+#   - 面板/小组件: Loon 版「小组件 · 中国移动」是打开 http://1.1.1.1/checkin/cmcc
+#     触发签到; Egern 文档支持 widgets 小组件, 本版映射为原生小组件
+#     「小组件 · 中国移动」(分析页小组件画廊/主屏幕添加), 默认只显示上次
+#     签到或抓 Cookie 的结果, 不自动跑签到 (避免小组件刷新反复签到/通知);
+#     手动触发保留: 浏览器打开 http://1.1.1.1/checkin/cmcc 即跑一遍并显示结果。
+#     想让小组件每次刷新都跑签到, 在模块设置打开 WIDGET_RUN_CHECKIN (慎开)。
+#   - POLICY: 上游签到请求默认走 DIRECT (10086 国内直连); 想按自己规则走
+#     在模块设置把 POLICY 填 RULE, 或填自己的策略组名。
+# 导入: Egern 工具 > 模块 > 添加模块, 粘贴本文件 raw 链接; 启用 MITM 并信任 CA。
+# 使用: 1) 先划掉后台的中国移动 APP 再重新打开, 收到「✅ 中国移动 Cookie 获取成功」
+#          即完成抓取; 北京用户想同时签「签到赢好礼」, 再进该活动页点一次签到。
+#       2) 之后每天按 CHECKIN_CRON 自动续登签到、领累计奖励、查积分, 凭证长期有效免短信。
+#       3) 小组件在 分析 > 小组件画廊 的模块小组件里添加。
+# 注意: 不要与 Stash 版 ChinaMobileCheckin.stoverride、Reka/Loon 里的中国移动签到
+#       (MaYIHEI 本地模块、Tag36 版等) 同时启用, 会重复抓 Cookie、重复签到通知;
+#       同一时间只有一个 VPN, 切换客户端时注意别叠加。与中国移动净化
+#       (ChinaMobile-Egern.yaml) 功能不重叠, 可共存。
+
+name: "中国移动签到"
+description: "自动捕获中国移动登录凭证, 每日定时静默续登签到、领取累计奖励并查积分, 凭证长期有效免短信。首次使用: 划掉后台中国移动 App 再重新打开, 收到 Cookie 获取成功即完成。"
+author: "MaYIHEI (Egern 转换)"
+homepage: "https://github.com/MaYIHEI/paperclip/tree/main/app/cmcc"
+icon: "https://raw.githubusercontent.com/MaYIHEI/pin/refs/heads/main/app/cmcc.png"
+open_url: "https://apps.apple.com/app/id583700738"
+
+compat_arguments:
+  CHECKIN_CRON: "20 8 * * *"
+
+compat_arguments_desc: |
+  CHECKIN_CRON: 签到定时 (5 段 cron: 分 时 日 月 周; 也支持 6 段带秒), 默认每天 08:20 同上游
+
+env_schema:
+  debug:
+    name: 调试模式
+    description: 打印服务器返回 (同 Loon 版 debug 开关), 默认关
+    default_value: "false"
+    options: ["true", "false"]
+  POLICY:
+    name: 签到请求策略
+    description: 上游签到请求走的策略, 默认 DIRECT; 填 RULE 表示按规则走, 或填自己的策略组名
+    default_value: "DIRECT"
+  WIDGET_RUN_CHECKIN:
+    name: 小组件刷新时跑签到
+    description: 默认关, 小组件只显示上次结果; 打开后每次小组件刷新都跑一遍签到, 可能重复通知
+    default_value: "false"
+    options: ["true", "false"]
+
+mitm:
+  hostnames:
+    - "client.app.coc.10086.cn"
+    - "clientaccess.10086.cn"
+    - "h5.bj.10086.cn"
+
+scriptings:
+  - http_request:
+      name: "中国移动 Cookie"
+      match: '(?i)^https://client\.app\.coc\.10086\.cn/biz-orange/[LD]N/uam(onekey|randcode)login/autoLogin'
+      script_url: "https://raw.githubusercontent.com/xietudou/Loon/main/ChinaMobileCheckin-Egern.js"
+      update_interval: 86400
+      timeout: 30
+      body_required: true
+      env:
+        MODE: "capture"
+  - http_request:
+      name: "中国移动 Cookie 2"
+      match: '(?i)^https://clientaccess\.10086\.cn/biz-orange/BN/scoreQueryService/getScoreQuery'
+      script_url: "https://raw.githubusercontent.com/xietudou/Loon/main/ChinaMobileCheckin-Egern.js"
+      update_interval: 86400
+      timeout: 30
+      body_required: true
+      env:
+        MODE: "capture"
+  - http_request:
+      name: "中国移动 Cookie 3"
+      match: '(?i)^https://h5\.bj\.10086\.cn/ActSignIn2023/doPrize'
+      script_url: "https://raw.githubusercontent.com/xietudou/Loon/main/ChinaMobileCheckin-Egern.js"
+      update_interval: 86400
+      timeout: 30
+      body_required: false
+      env:
+        MODE: "capture"
+  - schedule:
+      name: "中国移动签到"
+      cron: "{{{CHECKIN_CRON}}}"
+      script_url: "https://raw.githubusercontent.com/xietudou/Loon/main/ChinaMobileCheckin-Egern.js"
+      update_interval: 86400
+      timeout: 300
+      env:
+        MODE: "cron"
+  - http_request:
+      name: "小组件 · 中国移动"
+      match: '(?i)^http://1\.1\.1\.1/checkin/cmcc(\?|$)'
+      script_url: "https://raw.githubusercontent.com/xietudou/Loon/main/ChinaMobileCheckin-Egern.js"
+      update_interval: 86400
+      timeout: 300
+      body_required: false
+      env:
+        MODE: "manual"
+  - generic:
+      name: "中国移动签到小组件"
+      script_url: "https://raw.githubusercontent.com/xietudou/Loon/main/ChinaMobileCheckin-Egern.js"
+      update_interval: 86400
+      timeout: 300
+      env:
+        MODE: "widget"
+
+widgets:
+  - name: "小组件 · 中国移动"
+    script_name: "中国移动签到小组件"
