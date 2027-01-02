@@ -1,4 +1,4 @@
-# 中国移动签到 (Egern 版) v1.0.3 (2027-01-02 去掉小组件 widgets, 用户要求; v1.0.2 抓 Cookie 拆独立小脚本已真机成功)
+# 中国移动签到 (Egern 版) v1.0.4 (2027-01-02 捕获改三小时一次, 用户要求; v1.0.3 去掉小组件; v1.0.2 抓 Cookie 拆独立小脚本已真机成功)
 # 来源: MaYIHEI/paperclip loon/cmcc/cmcc.lpx v2026-12-23.r15 (上游 commit 5e82532, 2026-12-25)
 #       核心脚本 app/cmcc/cmcc.js v2026-12-27.r16 (上游 commit af0b284, 2026-12-27,
 #       sha256 49e3c44c45b790d704ac2ed84cb9fc693e14e13ab080d98f8a89a1054ff42beb)
@@ -16,7 +16,10 @@
 #     超时。3 条抓取改独立极小脚本 ChinaMobileCapture-Egern.js (约 4KB),
 #     只存原始请求信封到 cmcc_egern_pending_capture 立即放行; 大脚本新增
 #     process 定时 (每 5 分钟) 回放信封走上游抓取逻辑落盘, cron/手动
-#     触发也会先回放。抓取成功通知最长约 5 分钟后到, 或打开
+#     触发也会先回放 (process 保持每 5 分钟, 已捕获信封及时处理不延迟)。
+#     v1.0.4 起同一抓取入口捕获后 3 小时内不再重复捕获与通知
+#     (autoLogin/getScoreQuery/doPrize 分开计; 回放失败清节流可立即重抓)。
+#     抓取成功通知最长约 5 分钟后到, 或打开
 #     http://1.1.1.1/checkin/cmcc 立刻处理。勿把抓取改回大脚本。
 #   - debug 开关保留 (模块设置页可调, 默认关): 垫片以对象型 $argument 传入,
 #     同 Loon 版 (Stash 版因参数为字符串丢了此开关, Egern 版没有这个降级)。

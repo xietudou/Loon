@@ -20,13 +20,16 @@
 //       unicom_status / checkin_registry); MERGE_NOTIFICATIONS=true 时
 //       只记日志不弹通知, 等价上游 merge=true。
 
-const SCRIPT_VERSION = "2026-12-11.r7-egern1";
+const SCRIPT_VERSION = "2026-12-11.r7-egern2"; // v1.0.1 捕获三小时节流
 const KEY_LOGIN = "unicom_login";
 const KEY_REQ = "unicom_login_req";
 const KEY_NOTIFY = "unicom_login_notify";
 const CLEAR_KEY = "unicom_clear";
 const DEBUG_KEY = "unicom_debug";
 const STATUS_KEY = "unicom_status";
+const LAST_CAPTURE_KEY = "unicom_egern_last_capture_at";
+const LAST_FAIL_NOTIFY_KEY = "unicom_egern_last_fail_notify_at";
+const CAPTURE_THROTTLE_MS = 3 * 60 * 60 * 1000;
 const RE_HOME = /\/mobileserviceimportant\/home\/queryUserInfoSeven/;
 const ACT = "https://activity.10010.com/sixPalaceGridTurntableLottery";
 const VERSION = "iphone_c@13.0200";
@@ -74,6 +77,11 @@ export default async function (ctx) {
   const mode = (ctx.env && ctx.env.MODE) || (ctx.response ? "capture-login-response" : ctx.request ? (RE_HOME.test(ctx.request.url) ? "capture-home" : "capture-login-request") : "checkin");
   if (mode === "checkin") return runCheckin(ctx);
   if (!envTrue(ctx, "CAPTURE_ENABLED", true)) return undefined;
+  // v1.0.1: 捕获成功后 3 小时内不再重复捕获与通知 (原请求/响应放行)
+  if (Date.now() - (Number(ctx.storage.get(LAST_CAPTURE_KEY)) || 0) < CAPTURE_THROTTLE_MS) {
+    log("[INFO] 3 小时内已捕获过, 跳过重复捕获");
+    return undefined;
+  }
   const msg = makeMsg(ctx, true);
   try {
     if (mode === "capture-login-response") return await onLogin(ctx, msg);
@@ -338,13 +346,13 @@ async function onLogin(ctx, msg) {
   try {
     body = JSON.parse(text || "");
   } catch (e) {
-    skip(msg, "响应不是 JSON");
+    skip(ctx, msg, "响应不是 JSON");
     return text ? { body: text } : undefined;
   }
   const data = body.data && typeof body.data === "object" ? body.data : {};
   const code = body.code === undefined ? "" : String(body.code);
   if (code && code !== "0" && code !== "0000") {
-    skip(msg, `登录未成功 code=${code}`);
+    skip(ctx, msg, `登录未成功 code=${code}`);
     return { body: text };
   }
 
@@ -359,13 +367,13 @@ async function onLogin(ctx, msg) {
   const token = str(body.token_online) || str(data.token_online) || str(req.token);
   const appId = str(body.appId) || str(data.appId) || str(req.appId);
   if (!phone || !token || !appId) {
-    skip(msg, `缺字段:${[!phone && "手机号", !token && "token", !appId && "appId"].filter(Boolean).join("、")}`);
+    skip(ctx, msg, `缺字段:${[!phone && "手机号", !token && "token", !appId && "appId"].filter(Boolean).join("、")}`);
     return { body: text };
   }
 
   const r = save(ctx, phone, [[reqCookie], [setCookie, true]], { appId, token });
   if (r.error) {
-    skip(msg, r.error);
+    skip(ctx, msg, r.error);
     return { body: text };
   }
   ctx.storage.set(KEY_REQ, "");
@@ -382,13 +390,15 @@ function onHome(ctx, msg) {
 
   const r = save(ctx, phone, [[reqCookie]], null);
   if (r.error) return log(`[WARN] ${r.error},跳过`), undefined;
-  if (Date.now() - lastNotify(ctx, phone) < 10 * 60 * 1000) return log(`[INFO] ${mask(phone)} 10 分钟内已通知过`), undefined;
+  if (Date.now() - lastNotify(ctx, phone) < CAPTURE_THROTTLE_MS) return log(`[INFO] ${mask(phone)} 3 小时内已通知过`), undefined;
   if (!r.item.token) {
     msg("中国联通", "✅ 中国联通 Cookie 获取成功", `ℹ️ 号码:${mask(phone)}\n⚠️ 已取 Cookie,划掉 APP 重开以获取自动续期凭证`);
     lastNotify(ctx, phone, Date.now());
+    ctx.storage.set(LAST_CAPTURE_KEY, String(Date.now()));
     return undefined;
   }
   if (r.changed) notifySaved(ctx, msg, phone, r);
+  else ctx.storage.set(LAST_CAPTURE_KEY, String(Date.now())); // 已有有效凭证, 3 小时内不再重复捕获
   return undefined;
 }
 
@@ -425,6 +435,7 @@ function save(ctx, phone, sources, cred) {
 function notifySaved(ctx, msg, phone, r) {
   msg("中国联通", "✅ 中国联通 Cookie 获取成功", `ℹ️ 号码:${mask(phone)}${r.isNew ? "(新增)" : "(已更新)"}\nℹ️ 已保存:${r.count} 个号码`);
   lastNotify(ctx, phone, Date.now());
+  ctx.storage.set(LAST_CAPTURE_KEY, String(Date.now()));
 }
 
 function lastNotify(ctx, phone, t) {
@@ -437,8 +448,11 @@ function lastNotify(ctx, phone, t) {
   ctx.storage.set(KEY_NOTIFY, JSON.stringify(map));
 }
 
-function skip(msg, reason) {
+function skip(ctx, msg, reason) {
   log(`[WARN] ${reason},跳过`);
+  // 失败通知同样 3 小时节流; 捕获本身不节流, 仍可划掉 App 立即重试
+  if (Date.now() - (Number(ctx.storage.get(LAST_FAIL_NOTIFY_KEY)) || 0) < CAPTURE_THROTTLE_MS) return;
+  ctx.storage.set(LAST_FAIL_NOTIFY_KEY, String(Date.now()));
   msg("中国联通", "⚠️ 中国联通 Cookie 未保存", `❌ ${reason}\nℹ️ 划掉 APP 重开再试;仍不行把 Egern 日志发给作者`);
 }
 

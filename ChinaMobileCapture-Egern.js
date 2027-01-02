@@ -1,4 +1,7 @@
-// 中国移动抓 Cookie 独立小脚本 v1.0.2 (2027-01-02)
+// 中国移动抓 Cookie 独立小脚本 v1.0.4 (2027-01-02 捕获改三小时一次)
+// v1.0.4: 同一抓取入口 (autoLogin/getScoreQuery/doPrize 分开计) 捕获后
+//   3 小时内不再重复捕获与通知 (cmcc_egern_last_capture_at 时间戳判断);
+//   process 回放失败时大脚本会清掉该入口时间戳, 可立即重抓。
 // 背景: 上游 cmcc.js 混淆后约 593KB, 在 Egern 里同步解析/初始化阻塞,
 //   抓 Cookie 的 http_request 脚本真机反复超时 (v1.0.1 看门狗修复无效,
 //   定时器没机会触发)。本脚本只做一件事: 把原始请求信封 (url/method/
@@ -10,6 +13,8 @@
 
 const PENDING_CAPTURE_KEY = "cmcc_egern_pending_capture";
 const LAST_RESULT_KEY = "cmcc_egern_last_result";
+const LAST_CAPTURE_KEY = "cmcc_egern_last_capture_at";
+const CAPTURE_THROTTLE_MS = 3 * 60 * 60 * 1000;
 const PROBE_HEADERS = [
   "cookie", "set-cookie", "user-agent", "content-type", "content-length",
   "authorization", "referer", "origin", "location", "x-requested-with",
@@ -59,9 +64,21 @@ function collectHeaders(headers) {
   return out;
 }
 
+function captureCategory(url) {
+  if (/getScoreQuery/i.test(url)) return "score";
+  if (/doPrize/i.test(url)) return "prize";
+  return "login";
+}
+
 export default async function (ctx) {
   const req = ctx.request;
   if (!req) return undefined;
+  const category = captureCategory(String(req.url || ""));
+  let lastCapture = {};
+  try { lastCapture = JSON.parse(ctx.storage.get(LAST_CAPTURE_KEY) || "{}") || {}; } catch (e) { lastCapture = {}; }
+  if (Date.now() - (Number(lastCapture[category]) || 0) < CAPTURE_THROTTLE_MS) {
+    return undefined; // 3 小时内已捕获过该入口, 不重复捕获/通知, 原请求放行
+  }
   let body;
   try {
     body = await Promise.race([
@@ -89,6 +106,8 @@ export default async function (ctx) {
     queue.push(envelope);
     if (queue.length > 6) queue = queue.slice(queue.length - 6);
     try { ctx.storage.set(PENDING_CAPTURE_KEY, JSON.stringify(queue)); } catch (e) { /* ignore */ }
+    lastCapture[category] = Date.now();
+    try { ctx.storage.set(LAST_CAPTURE_KEY, JSON.stringify(lastCapture)); } catch (e) { /* ignore */ }
   }
 
   const msg = "已捕获登录请求, 正在后台处理, 稍后通知结果 (最长约 5 分钟; 想立刻处理可浏览器打开 http://1.1.1.1/checkin/cmcc)";

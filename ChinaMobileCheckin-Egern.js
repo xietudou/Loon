@@ -24,9 +24,10 @@
 //   POLICY 上游请求走的策略 (默认 DIRECT; 填 RULE 表示不指定、按规则走)。
 
 const UPSTREAM_VERSION = "2026-12-27.r16";
-const EGERN_FIX_VERSION = "1.0.2";
+const EGERN_FIX_VERSION = "1.0.4";
 const PENDING_CAPTURE_KEY = "cmcc_egern_pending_capture";
 const LAST_RESULT_KEY = "cmcc_egern_last_result";
+const LAST_CAPTURE_KEY = "cmcc_egern_last_capture_at";
 const PROBE_HEADERS = [
   "cookie", "set-cookie", "user-agent", "content-type", "content-length",
   "authorization", "referer", "origin", "location", "x-requested-with",
@@ -446,7 +447,7 @@ async function runMode(ctx, modeOverride, requestOverride) {
       out.body = r.body !== undefined ? r.body : requestBody;
       return out;
     }
-    if (requestOverride) return undefined; // 信封回放, 无原请求需放行
+    if (requestOverride) return lastNotify; // 信封回放, 返回上游通知供 process 判断成败
     // 已消费请求体时显式回填, 保证原请求完整转发
     if (requestBody) return { body: requestBody };
     return undefined;
@@ -489,8 +490,18 @@ async function processPendingCaptures(ctx) {
   let done = 0;
   for (const env of queue.slice(0, 6)) {
     if (!env || !env.url) continue;
-    await runMode(ctx, "capture", env);
+    const notify = await runMode(ctx, "capture", env);
     done++;
+    // v1.0.4 捕获三小时节流: 回放成功刷新该入口时间戳; 失败清掉,
+    // 允许用户立即划掉 App 重抓, 不被节流挡 3 小时
+    const cat = /getScoreQuery/i.test(env.url) ? "score"
+      : /doPrize/i.test(env.url) ? "prize" : "login";
+    let lastCapture = {};
+    try { lastCapture = JSON.parse(ctx.storage.get(LAST_CAPTURE_KEY) || "{}") || {}; } catch (e) { lastCapture = {}; }
+    const text = notify ? `${notify.title || ""} ${notify.body || ""}` : "";
+    if (/成功/.test(text)) lastCapture[cat] = Date.now();
+    else delete lastCapture[cat];
+    try { ctx.storage.set(LAST_CAPTURE_KEY, JSON.stringify(lastCapture)); } catch (e) { /* ignore */ }
   }
   return done;
 }
