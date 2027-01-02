@@ -1,4 +1,4 @@
-# 中国移动签到 (Egern 版)
+# 中国移动签到 (Egern 版) v1.0.1 (2027-01-02 修复抓 Cookie 超时: 看门狗 8s、抓取 http 上限 5s、读体 3s 放行)
 # 来源: MaYIHEI/paperclip loon/cmcc/cmcc.lpx v2026-12-23.r15 (上游 commit 5e82532, 2026-12-25)
 #       核心脚本 app/cmcc/cmcc.js v2026-12-27.r16 (上游 commit af0b284, 2026-12-27,
 #       sha256 49e3c44c45b790d704ac2ed84cb9fc693e14e13ab080d98f8a89a1054ff42beb)
@@ -75,7 +75,7 @@ scriptings:
       match: '(?i)^https://client\.app\.coc\.10086\.cn/biz-orange/[LD]N/uam(onekey|randcode)login/autoLogin'
       script_url: "https://raw.githubusercontent.com/xietudou/Loon/main/ChinaMobileCheckin-Egern.js"
       update_interval: 86400
-      timeout: 30
+      timeout: 20
       body_required: true
       env:
         MODE: "capture"
@@ -84,7 +84,7 @@ scriptings:
       match: '(?i)^https://clientaccess\.10086\.cn/biz-orange/BN/scoreQueryService/getScoreQuery'
       script_url: "https://raw.githubusercontent.com/xietudou/Loon/main/ChinaMobileCheckin-Egern.js"
       update_interval: 86400
-      timeout: 30
+      timeout: 20
       body_required: true
       env:
         MODE: "capture"
@@ -93,7 +93,7 @@ scriptings:
       match: '(?i)^https://h5\.bj\.10086\.cn/ActSignIn2023/doPrize'
       script_url: "https://raw.githubusercontent.com/xietudou/Loon/main/ChinaMobileCheckin-Egern.js"
       update_interval: 86400
-      timeout: 30
+      timeout: 20
       body_required: false
       env:
         MODE: "capture"

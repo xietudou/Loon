@@ -1,4 +1,7 @@
-// 中国移动签到 (Egern 版) 适配脚本
+// 中国移动签到 (Egern 版) 适配脚本 v1.0.1 (2027-01-02 修复抓 Cookie 超时)
+// v1.0.1: 抓取看门狗 28s->8s (原太贴近模块 30s 上限, 593KB 解析+上游网络请求
+//   叠加会被 Egern 先终止); 抓取模式 http 单请求超时上限 5s; 请求体读取 3s
+//   超时放行; 抓取超时通知用户重试。
 // 来源: MaYIHEI/paperclip loon/cmcc/cmcc.lpx v2026-12-23.r15 (commit 5e82532)
 //       核心脚本 app/cmcc/cmcc.js v2026-12-27.r16 (commit af0b284,
 //       sha256 49e3c44c45b790d704ac2ed84cb9fc693e14e13ab080d98f8a89a1054ff42beb)
@@ -19,6 +22,7 @@
 //   POLICY 上游请求走的策略 (默认 DIRECT; 填 RULE 表示不指定、按规则走)。
 
 const UPSTREAM_VERSION = "2026-12-27.r16";
+const EGERN_FIX_VERSION = "1.0.1";
 const LAST_RESULT_KEY = "cmcc_egern_last_result";
 const PROBE_HEADERS = [
   "cookie", "set-cookie", "user-agent", "content-type", "content-length",
@@ -144,6 +148,9 @@ function normalizeHttpOptions(ctx, options) {
   let t = Number(o.timeout);
   if (t > 0) opts.timeout = t > 600 ? t : t * 1000;
   else opts.timeout = 30000;
+  // v1.0.1: 抓取路径不许长等网络, 单请求上限 5s; 其余模式上限 30s
+  const capMs = (ctx.env && ctx.env.MODE === "capture") ? 5000 : 30000;
+  if (opts.timeout > capMs) opts.timeout = capMs;
   if (o["auto-redirect"] === false || o.autoRedirect === false || o.redirect === "manual") {
     opts.redirect = "manual";
   }
@@ -281,7 +288,12 @@ export default async function (ctx) {
   // 读取请求体 (抓 Cookie 两条 body_required=true; 手动/小组件无请求体)
   let requestBody;
   if (ctx.request && mode === "capture") {
-    try { requestBody = await ctx.request.text(); } catch (e) { requestBody = undefined; }
+    try {
+      requestBody = await Promise.race([
+        ctx.request.text(),
+        new Promise((resolve) => setTimeout(() => resolve(undefined), 3000)),
+      ]);
+    } catch (e) { requestBody = undefined; }
   }
 
   let doneResult;
@@ -380,9 +392,13 @@ export default async function (ctx) {
   globalThis.$done = (result) => { finish(result || {}); };
 
   const watchdogMs = Number(ctx.env && ctx.env.WATCHDOG_MS) ||
-    (mode === "capture" ? 28000 : 295000);
+    (mode === "capture" ? 8000 : 295000);
   const watchdog = setTimeout(() => {
     console.log(`[cmcc-egern] watchdog timeout mode=${mode} upstream=${UPSTREAM_VERSION}`);
+    if (mode === "capture") {
+      lastNotify = notifyFromUpstream(ctx, mode, "中国移动签到",
+        "", "抓 Cookie 超时已放行原请求, 请划掉后台中国移动 App 重新打开重试");
+    }
     if (mode === "cron" || mode === "manual" || mode === "widget") {
       lastNotify = notifyFromUpstream(ctx, mode, "中国移动签到",
         "", "执行超时, 未收到上游脚本完成信号, 请查看 Egern 脚本日志");
