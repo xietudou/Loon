@@ -1,0 +1,87 @@
+# PingMe 签到与 5 次视频 (Egern 版 v1.0.0)
+# 来源: ZenmoFeiShi/Qx pingme.js v1.0.1 (2026-12-22, commit 020e32222f)
+#       源行: 25 8 * * * .../pingme.js?v=1.0.1, tag=PingMe签到与5次视频
+# 转换说明:
+#   - 上游自带捕获 (非只有 cron): api.pingmeapp.net/app/(queryBalanceAndBonus|
+#     getProfile|getInviteCode|queryInviteInfo) 请求头捕获账号参数 +
+#     getInviteCode 响应捕获邀请码, MITM api.pingmeapp.net, 多账号,
+#     存储键上游 pingme_qx_accounts_v3 / pingme_qx_inviter。
+#   - Egern 原生脚本为 export default + ctx API, QX 风格上游无法直引,
+#     已按上游流程重写为同仓库 PingMe-Egern.js (capture/capture-invite/
+#     checkin 三模式), 存储键 pingme_egern_accounts_v1 / pingme_egern_inviter;
+#     签名算法、视频间隔 30 秒、retcode 100008 回退直连、邀请码回填
+#     均同上游。
+#   - cron 每天 08:25 同上游, 做成参数 CHECKIN_CRON 可改; schedule
+#     timeout 300 秒 (5 次视频间隔共 120 秒 + 请求余量)。
+#   - 新增开关 CAPTURE_ENABLED / CHECKIN_ENABLED (默认开) 与 POLICY
+#     策略组名 (留空按规则走; 上游 QX 版读 pingme_qx_policy, 本版改
+#     模块参数)。同一账号捕获 3 小时节流, 新账号不受限。
+#   - 降级: Egern 存储与 QX/Stash/Surge 不共享, 需在 Egern 重新捕获;
+#     上游 require-devices 设备限定不带过来。
+# 导入: Egern 工具 > 模块 > 添加模块, 粘贴本文件 raw 链接; 启用 MITM 并信任 CA。
+# 使用: 开 VPN 打开 PingMe 登录后点「我的」页等余额加载, 收到「CK 已获取」
+#       即完成; 多账号切换登录各抓一次 (勿在 App 内退出登录, 换账号卸载
+#       重装)。之后每天按 CHECKIN_CRON 自动签到 + 5 次视频。抓完可关
+#       CAPTURE_ENABLED, CK 失效时再开重抓。
+# 注意: 不要与 Surge 版 PingMe.sgmodule、Stash 版 PingMe.stoverride 以及
+#       QX 原脚本同时启用, 会重复签到通知; 同一时间只有一个 VPN,
+#       切换客户端时注意别叠加。
+
+name: "PingMe 签到"
+description: "每天 8:25 签到 + 5 次视频奖励，多账号。开 VPN 打开 PingMe 登录后点「我的」页捕获 CK，换账号卸载重装各抓一次。"
+author: "ZenmoFeiShi (Egern 转换)"
+homepage: "https://github.com/ZenmoFeiShi/Qx"
+
+compat_arguments:
+  CHECKIN_CRON: "25 8 * * *"
+
+compat_arguments_desc: |
+  CHECKIN_CRON: 签到定时 (5 段 cron: 分 时 日 月 周), 默认每天 08:25 同上游
+
+env_schema:
+  CAPTURE_ENABLED:
+    name: 捕获 CK
+    description: 打开 PingMe「我的」页抓账号参数; 抓完建议关, 失效时再开重抓
+    default_value: "true"
+    options: ["true", "false"]
+  CHECKIN_ENABLED:
+    name: 每日签到
+    description: 按 CHECKIN_CRON 定时签到 + 5 次视频奖励
+    default_value: "true"
+    options: ["true", "false"]
+  POLICY:
+    name: 策略组名
+    description: 签到请求走的策略组 (留空按规则走; 需走代理时填包含多节点的策略组名)
+    default_value: ""
+
+mitm:
+  hostnames:
+    - "api.pingmeapp.net"
+
+scriptings:
+  - http_request:
+      name: "PingMe CK 捕获"
+      match: '^https:\/\/api\.pingmeapp\.net\/app\/(queryBalanceAndBonus|getProfile|getInviteCode|queryInviteInfo)'
+      script_url: "https://raw.githubusercontent.com/xietudou/Loon/main/PingMe-Egern.js"
+      update_interval: 86400
+      timeout: 10
+      body_required: false
+      env:
+        MODE: "capture"
+  - http_response:
+      name: "PingMe 邀请码捕获"
+      match: '^https:\/\/api\.pingmeapp\.net\/app\/getInviteCode'
+      script_url: "https://raw.githubusercontent.com/xietudou/Loon/main/PingMe-Egern.js"
+      update_interval: 86400
+      timeout: 10
+      body_required: true
+      env:
+        MODE: "capture-invite"
+  - schedule:
+      name: "PingMe签到与5次视频"
+      cron: "{{{CHECKIN_CRON}}}"
+      script_url: "https://raw.githubusercontent.com/xietudou/Loon/main/PingMe-Egern.js"
+      update_interval: 86400
+      timeout: 300
+      env:
+        MODE: "checkin"
